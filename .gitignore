@@ -47,3 +47,4 @@ roblox/tools/node_modules/
 *.rbxlx
 *.rbxl.lock
 *.rbxlx.lock
+console/build/
