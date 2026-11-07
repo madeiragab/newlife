@@ -48,3 +48,5 @@ roblox/tools/node_modules/
 *.rbxl.lock
 *.rbxlx.lock
 console/build/
+/NewLife.love
+/NewLife-love.json

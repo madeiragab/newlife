@@ -11,7 +11,7 @@ const call=(m)=>vm.runInContext(`__nl_in(${JSON.stringify(JSON.stringify(m))})`,
 const flush=()=>new Promise(r=>setImmediate(r));
 let view=null, svgs={};
 async function out(){ await flush(); const o=JSON.parse(vm.runInContext('__nl_out("")',ctx));
-  for(const x of o.ops){ if(x.t==='ls'){ if(x.v==null) delete ls[x.k]; else ls[x.k]=x.v; } else if(x.t==='log'&&(x.l==='error')){ errors++; if(errs.length<15) errs.push(x.m.slice(0,600)); } }
+  for(const x of o.ops){ if(x.t==='ls'){ if(x.v==null) delete ls[x.k]; else ls[x.k]=x.v; } else if(x.t==='log'&&x.l==='warn'&&process.env.NL_WARN) console.log('WARN',x.m.slice(0,300)); if(x.t==='log'&&(x.l==='error')){ errors++; if(errs.length<15) errs.push(x.m.slice(0,600)); } }
   if(o.view){ view=o.view; Object.assign(svgs,o.svg); } return o; }
 call({t:'init',ls:process.env.NL_LANG?{nlLang:process.env.NL_LANG}:{},now:0,lang:'pt-BR'});
 const t1=Date.now(); vm.runInContext(B.code,ctx,{filename:'game.js'}); const tBoot=Date.now()-t1;

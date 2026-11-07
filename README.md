@@ -309,13 +309,14 @@ Baixe a versão mais recente na aba **[Releases](../../releases)**:
 
 - **Windows**: `NewLife.exe`. É só abrir; o progresso fica salvo em `%LOCALAPPDATA%\OutraVida\saves`.
 - **Android** (5.0 ou mais novo): `NewLife.apk`. Passe para o celular e abra; o Android vai pedir para permitir instalação de fontes desconhecidas.
+- **Console portátil com ArkOS** (K36S, R36T e parecidos): `NewLife.love`. Copie para a pasta `love2d` da partição **EASYROMS** do cartão SD e abra pelo menu do LÖVE. Também abre no PC com [LÖVE 11.5](https://love2d.org/). Controles e detalhes em [docs/console.md](docs/console.md).
 - **Navegador**: [madeiragab.github.io/newlife](https://madeiragab.github.io/newlife/). O progresso fica salvo no próprio navegador.
 
 Toque em **Envelhecer** para passar um ano. Use **Carreira**, **Bens**, **Relações** e **Atividades** para viver a vida.
 
 
 ### 🔄 Atualização automática
-Os apps de **Android** e **Windows** procuram uma versão nova sempre que abrem. Se existir, baixam o jogo novo e recarregam sozinhos, sem reinstalar e sem perder o progresso. Sem internet, abrem a última versão que tiverem. A versão atual aparece no fim do menu, enquanto baixa aparece um anel de progresso com a música do jogo, e depois de cada atualização um quadro mostra as novidades (uma vez só). O histórico fica em Menu → Novidades.
+Os apps de **Android**, **Windows** e **console** procuram uma versão nova sempre que abrem. Se existir, baixam o jogo novo e recarregam sozinhos, sem reinstalar e sem perder o progresso. Sem internet, abrem a última versão que tiverem. A versão atual aparece no fim do menu, enquanto baixa aparece um anel de progresso com a música do jogo, e depois de cada atualização um quadro mostra as novidades (uma vez só). O histórico fica em Menu → Novidades.
 
 ## Como compilar
 
@@ -326,6 +327,7 @@ Tudo é feito por scripts PowerShell no Windows.
 | `.\build.ps1` | Junta `src/` em `outra-vida.html` (navegador) e `desktop/outra-vida.html` (app) | Nada |
 | `.\make-exe.ps1` | Gera o ícone e compila `NewLife.exe` com pywebview + PyInstaller | Python 3 (o script cria um ambiente virtual sozinho) e Microsoft Edge |
 | `.\make-apk.ps1` | Compila `NewLife.apk` sem Gradle (aapt2, javac, d8, zipalign, apksigner) | Android SDK em `%LOCALAPPDATA%\Android\Sdk` (`platforms;android-34` e `build-tools;34.0.0`) e JDK 17 |
+| `.\make-love.ps1` | Gera `NewLife.love` (console com ArkOS ou LÖVE 11.5) e o manifesto `NewLife-love.json`. Veja [docs/console.md](docs/console.md) | Node 22+ e as bibliotecas de `console/lib` (`console\native\build-native.ps1`, com zig) |
 | `.\publish-web.ps1` | Atualiza a versão do navegador (branch `gh-pages`) | Git com acesso ao repositório |
 
 > Na primeira compilação do APK, o script cria uma chave de assinatura em `android/newlife.keystore`. **Guarde essa chave**: sem ela não dá para atualizar o app por cima. Ela está no `.gitignore` e nunca deve ir para o repositório.
