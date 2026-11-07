@@ -1,0 +1,2 @@
+Imagens de emoji (emoji.png): Noto Color Emoji, Copyright Google LLC, Apache License 2.0
+https://github.com/googlefonts/noto-emoji (bandeiras em dominio publico).

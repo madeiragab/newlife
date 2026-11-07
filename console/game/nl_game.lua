@@ -152,8 +152,8 @@ function G.update(dt)
   Audio.update()
   -- avisa o JS da rolagem (scrollTop/scrollHeight), só quando mudou
   for _, s in ipairs(UI.scrollState()) do
-    local k = s.id .. ":" .. s.top .. ":" .. s.h .. ":" .. s.ch
-    if scrollSent[s.id] ~= k then scrollSent[s.id] = k; H.call("__nl_in", json.encode({ t = "scroll", id = s.id, top = s.top, h = s.h, ch = s.ch, now = now(), at = Audio.time() })) end
+    local k = s.top .. ":" .. s.left
+    if scrollSent[s.id] ~= k then scrollSent[s.id] = k; H.call("__nl_in", json.encode({ t = "scroll", n = s.id, top = s.top, left = s.left, now = now(), at = Audio.time() })) end
   end
   if G.pendingFocusMsg then local n = G.pendingFocusMsg; G.pendingFocusMsg = nil; H.call("__nl_in", json.encode({ t = "focus", n = n, now = now(), at = Audio.time() })) end
   local since = (love.timer.getTime() - lastTick) * 1000
@@ -165,37 +165,35 @@ end
 
 -- ---------- controle ----------
 local function click(e)
-  if not e or e.pseudo then return end
-  local f = e.f
-  if f.dis then send({ t = "click", n = f.nid }); return end
-  local n = f.n
-  if f.ctl == "select" then
-    local x = n[8] or {}
-    Wd.openSelect(x.opts or {}, x.si or 0, function(i) send({ t = "set", n = f.nid, i = i }) end, x.lab or "")
+  if not e then return end
+  if e.dis then send({ t = "click", n = e.nid }); return end
+  local x = e.data or {}
+  if e.ctl == "select" then
+    Wd.openSelect(x.opts or {}, x.si or 0, function(i) send({ t = "set", n = e.nid, i = i }) end, x.lab or "")
     return
   end
-  if f.ctl == "input" or f.ctl == "textarea" then
-    local x = n[8] or {}
-    local ty = f.ty
-    if ty == "checkbox" or ty == "radio" or ty == "button" or ty == "submit" then send({ t = "click", n = f.nid }); return end
-    if ty == "color" then Wd.openColor(x.v, function(c) send({ t = "set", n = f.nid, v = c }) end); return end
+  if e.ctl == "input" or e.ctl == "textarea" then
+    local ty = e.ty
+    if ty == "checkbox" or ty == "radio" or ty == "button" or ty == "submit" then send({ t = "click", n = e.nid }); return end
+    if ty == "color" then Wd.openColor(x.v, function(c) send({ t = "set", n = e.nid, v = c }) end); return end
     if ty == "range" then return end
     if x.ro then
       -- somente leitura (save/diagnóstico): copia para a área de transferência e salva num arquivo
       pcall(love.system.setClipboardText, x.v or "")
       love.filesystem.createDirectory("exportados")
-      local name = "exportados/" .. ((x.id ~= "" and x.id) or "texto") .. ".txt"
+      local name = "exportados/" .. ((x.id and x.id ~= "" and x.id) or "texto") .. ".txt"
       love.filesystem.write(name, x.v or "")
       showToast("Copiado e salvo em " .. love.filesystem.getSaveDirectory() .. "/" .. name, 7)
       return
     end
-    send({ t = "focus", n = f.nid })
-    Wd.openText(e, x.v or "", function(v) send({ t = "set", n = f.nid, v = v, change = false }) end,
-      function(v) send({ t = "set", n = f.nid, v = v }); send({ t = "key", key = "Enter", n = f.nid }) end,
+    send({ t = "focus", n = e.nid })
+    local ox, oy = 0, 0
+    Wd.openText(e, x.v or "", function(v) send({ t = "set", n = e.nid, v = v, change = false }) end,
+      function(v) send({ t = "set", n = e.nid, v = v }); send({ t = "key", key = "Enter", n = e.nid }) end,
       ty == "number" or ty == "tel", x.ml, x.lab or x.ph or "")
     return
   end
-  send({ t = "click", n = f.nid })
+  send({ t = "click", n = e.nid })
 end
 
 local function clickId(id)
@@ -224,16 +222,16 @@ local function action(act)
   if act == "up" then UI.move(0, -1)
   elseif act == "down" then UI.move(0, 1)
   elseif act == "left" or act == "right" then
-    if e and not e.pseudo and e.f.ty == "range" then
-      local x = e.f.n[8] or {}
+    if e and e.ty == "range" then
+      local x = e.data or {}
       local mn, mx, st = tonumber(x.min) or 0, tonumber(x.max) or 100, tonumber(x.step) or 1
       local v = math.max(mn, math.min(mx, (tonumber(x.v) or mn) + (act == "left" and -st or st)))
-      send({ t = "set", n = e.f.nid, v = tostring(v) })
+      send({ t = "set", n = e.nid, v = tostring(v) })
       return
     end
     UI.move(act == "left" and -1 or 1, 0)
   elseif act == "a" then
-    if e and e.pseudo then UI.scrollBy(e.pseudo.h * 0.8) else click(e) end
+    if e then click(e) else UI.scrollBy(200) end
   elseif act == "b" then
     if kind == "game" then if not clickId("mgQuit") then clickId("mgOk") end
     elseif kind == "modal" then
@@ -249,14 +247,14 @@ local function action(act)
   elseif act == "x" then
     if kind == "sheet" then
       local f = UI.findAny("sheetSearch")
-      if f then click({ f = f }) end
+      if f then click(f) end
     end
   elseif act == "l1" or act == "r1" then
     local d = act == "l1" and -1 or 1
     if kind == "sheet" then
       local tabs = UI.tabs("sheetNav")
       local cur = 1
-      for i, t in ipairs(tabs) do if t.n and t.n[4] % 32 >= 16 then cur = i end end
+      for i, t in ipairs(tabs) do if t.fl % 32 >= 16 then cur = i end end
       local nx = tabs[((cur - 1 + d) % #tabs) + 1]
       if nx then send({ t = "click", n = nx.nid }) end
     elseif kind == "app" then

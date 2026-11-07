@@ -50,3 +50,7 @@ roblox/tools/node_modules/
 console/build/
 /NewLife.love
 /NewLife-love.json
+
+# Bibliotecas nativas do console (console
+ativeuild-native.ps1)
+console/lib/

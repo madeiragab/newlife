@@ -293,3 +293,32 @@ love.update = function(dt)
     require("nl_ui").scrollBy(B.rightY * 900 * dt)
   end
 end
+
+-- ---------- teste automático (só no PC): NL_AUTOTEST=roteiro.lua ----------
+-- o roteiro usa wait(s), press(botão, n), shot(nome), phase(), game() e quit(); os prints vão para o diretório de save
+do
+  local path = os.getenv("NL_AUTOTEST")
+  if path then
+    local f = assert(io.open(path, "rb")); local src = f:read("*a"); f:close()
+    local waitT = 0
+    local env = setmetatable({}, { __index = _G })
+    env.wait = function(s) waitT = s or 0; coroutine.yield() end
+    env.press = function(a, n) for _ = 1, (n or 1) do act(a, true); env.wait(0.05); act(a, false); env.wait(0.15) end end
+    env.shot = function(name) love.graphics.captureScreenshot(name .. ".png"); env.wait(0.3) end
+    env.phase = function() return B.phase end
+    env.game = function() return game end
+    env.quit = function(c) love.event.quit(c or 0); coroutine.yield() end
+    local co = coroutine.create(setfenv(assert(loadstring(src, "autotest")), env))
+    local up = love.update
+    love.update = function(dt)
+      up(dt)
+      if coroutine.status(co) ~= "dead" then
+        waitT = waitT - dt
+        if waitT <= 0 then
+          local ok, e = coroutine.resume(co)
+          if not ok then print("AUTOTEST: " .. tostring(e)); love.event.quit(1) end
+        end
+      end
+    end
+  end
+end

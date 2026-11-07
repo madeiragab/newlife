@@ -1,3 +1,4 @@
+local utf8 = require("utf8")
 -- Rasterizador de SVG para o LÖVE: rostos (faceSVG/corpoSVG), ícones, bandeiras, carros e bichos.
 -- Cobre o que o jogo usa: path (M L H V C S Q T A Z), circle, ellipse, rect, line, polyline, polygon, g,
 -- transform, clipPath (stencil), gradientes (cor média dos stops), opacidades, traço (largura, cap, join, tracejado)
@@ -112,7 +113,25 @@ end
 local function mul(m, n) -- m * n
   return { m[1] * n[1] + m[3] * n[2], m[2] * n[1] + m[4] * n[2], m[1] * n[3] + m[3] * n[4], m[2] * n[3] + m[4] * n[4], m[1] * n[5] + m[3] * n[6] + m[5], m[2] * n[5] + m[4] * n[6] + m[6] }
 end
-local function nums(s) local t = {}; for x in s:gmatch("[%-+]?[%d%.]*%d+[eE]?[%-+]?%d*") do t[#t + 1] = tonumber(x) or 0 end return t end
+-- números de SVG: "9-7", "1.5.5", "2e-3" (o expoente só vale com o "e")
+local function num1(s, p)
+  local a, b = s:find("^[%-+]?%d*%.?%d+", p)
+  if not a then a, b = s:find("^[%-+]?%d+%.?", p) end
+  if not a then return nil end
+  local e1, e2 = s:find("^[eE][%-+]?%d+", b + 1)
+  if e1 then b = e2 end
+  return tonumber(s:sub(a, b)), b + 1
+end
+local function nums(s)
+  local t, p, n = {}, 1, #s
+  while p <= n do
+    local q = s:find("[%-+%.%d]", p)
+    if not q then break end
+    local v, np = num1(s, q)
+    if v then t[#t + 1] = v; p = np else p = q + 1 end
+  end
+  return t
+end
 local function parseTransform(s)
   local m = { 1, 0, 0, 1, 0, 0 }
   for fn, args in s:gmatch("(%a+)%s*%((.-)%)") do
@@ -158,8 +177,7 @@ local function pathPolys(d, m)
         local slot = idx % 7
         local val, np
         if slot == 3 or slot == 4 then val, np = s:match("^[%s,]*([01])()", p)
-        else val, np = s:match("^[%s,]*([%-+]?[%d%.]*%d+[eE]?[%-+]?%d*)()", p)
-          if not val then val, np = s:match("^[%s,]*([%-+]?%.%d+)()", p) end end
+        else local q = s:match("^[%s,]*()", p); val, np = num1(s, q) end
         if not val then break end
         n[#n + 1] = tonumber(val); p = np; idx = idx + 1
       end
@@ -628,7 +646,7 @@ function Svg.rasterize(t, w, h, cur)
   end
   local out = lg.newCanvas(w, h)
   lg.push("all")
-  lg.origin()
+  lg.origin(); lg.setScissor(); lg.setStencilTest(); lg.setBlendMode("alpha")
   if MSAA > 0 then
     local ok, tmp = pcall(lg.newCanvas, w, h, { msaa = MSAA })
     if ok then

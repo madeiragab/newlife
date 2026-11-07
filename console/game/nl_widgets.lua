@@ -1,3 +1,4 @@
+local utf8 = require("utf8")
 -- Teclado na tela, lista de opções (select) e paleta de cores, tudo pelo controle.
 local Svg = require("nl_svg")
 local lg = love.graphics

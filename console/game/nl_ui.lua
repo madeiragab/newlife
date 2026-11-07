@@ -1,102 +1,105 @@
--- Telas do console: escolhe a camada de cima (jogo, painel, modal, minijogo, início, morte), monta as
--- regiões com rolagem, desenha e cuida do foco pelo controle (direcional, A, B, L1/R1, START...).
-local L = require("nl_layout")
+-- Pinta a lista de desenho que o layout.js monta (o CSS do jogo já foi resolvido lá) e cuida do foco e da rolagem
+-- pelo controle. Itens: retângulos, gradientes, bordas, sombras, textos, SVGs, campos, recortes ('c') e rolagens ('sc').
 local Svg = require("nl_svg")
-local json = require("nl_json")
+local utf8 = require("utf8")
 local lg = love.graphics
 local U = {}
-local floor, max, min, abs = math.floor, math.max, math.min, math.abs
+local floor, max, min, abs, sqrt, sin, cos, pi = math.floor, math.max, math.min, math.abs, math.sqrt, math.sin, math.cos, math.pi
 local W, H = 640, 480
 
--- ---------- tema ----------
+-- ---------- tema (só para as telas do próprio console: carregando, erro, teclado) ----------
 local function rgb(h) return Svg.color(h) end
 local THEMES = {
   dark = { bg = rgb("#0E0C1D"), text = rgb("#F1EEFF"), dim = rgb("#A39DC0"), btn = rgb("#2A2550"), card = rgb("#17142B"), field = rgb("#221E3B"),
     line = rgb("#3A3460"), track = rgb("#2C2748"), accent = rgb("#FFD54A"), focus = rgb("#FFD54A"), panel = rgb("#141127"), shade = { 0, 0, 0, 0.62 } },
-  light = { bg = rgb("#F4F6FB"), text = rgb("#19243A"), dim = rgb("#5A6680"), btn = rgb("#E3E9F7"), card = rgb("#FFFFFF"), field = rgb("#FFFFFF"),
-    line = rgb("#C9D2E6"), track = rgb("#DCE3F2"), accent = rgb("#2E6BFF"), focus = rgb("#FF5FA2"), panel = rgb("#EEF2FA"), shade = { 0, 0, 0, 0.45 } },
 }
 local Theme = THEMES.dark
 U.theme = function() return Theme end
 
--- ---------- fontes ----------
-local Fonts = { cache = {} }
-local FONT_R, FONT_B, FONT_E
-function Fonts.get(sz, bold)
-  local k = sz * 2 + (bold and 1 or 0)
-  local f = Fonts.cache[k]
+-- ---------- fontes: as mesmas do metrics.json que o layout.js usou para medir ----------
+local FONTDIR
+local loadEmoji
+local FILES = { n400 = "Nunito-400", n600 = "Nunito-600", n700 = "Nunito-700", n800 = "Nunito-800", f500 = "Fredoka-500", f600 = "Fredoka-600" }
+local fcache = {}
+local function rawFont(key, sz)
+  local k = key .. "@" .. sz
+  local f = fcache[k]
   if f then return f end
-  local ok
-  ok, f = pcall(lg.newFont, bold and FONT_B or FONT_R, sz)
-  if not ok then f = lg.newFont(sz) end
-  if FONT_E then
-    local okE, e = pcall(lg.newFont, FONT_E, sz)
-    if okE then f:setFallbacks(e) end
-  end
-  Fonts.cache[k] = f
+  local ok, nf = pcall(lg.newFont, FONTDIR .. "/" .. (FILES[key] or "Nunito-400") .. ".ttf", sz)
+  f = ok and nf or lg.newFont(sz)
+  fcache[k] = f
   return f
 end
+local function font(key, sz)
+  sz = floor(sz * 2 + 0.5) / 2
+  if sz < 4 then sz = 4 end
+  local k = "F" .. key .. "@" .. sz
+  local f = fcache[k]
+  if f then return f end
+  f = rawFont(key, sz)
+  local fb = {}
+  if key:sub(1, 1) == "f" then fb[#fb + 1] = rawFont(key == "f600" and "n600" or "n400", sz) end
+  fb[#fb + 1] = rawFont("emo", sz)
+  fb[#fb + 1] = rawFont("sym", sz)
+  pcall(f.setFallbacks, f, unpack(fb))
+  fcache[k] = f
+  return f
+end
+FILES.emo = "NotoEmoji-Regular"
+FILES.sym = "Symbols"
+local Fonts = { get = function(sz, bold) return font(bold and "n800" or "n400", sz) end }
 U.fonts = Fonts
+U.font = font
 
--- ---------- SVG: textos, árvores e imagens em cache ----------
-local svgStr, svgTree, svgImg = {}, {}, {}
-local svgUse, svgClock = {}, 0
-local svgNeed = {}
+-- ---------- SVG em cache ----------
+local dirty = true
+local svgStr, svgTree, svgImg, svgUse, svgClock, svgNeed = {}, {}, {}, {}, 0, {}
 local rasterBudget = 0
-local function svgAspect(id)
-  local t = svgTree[id]
-  if t == nil then
-    local s = svgStr[id]
-    if not s then return nil end
-    local ok, tr = pcall(Svg.load, s)
-    t = ok and tr or false
-    svgTree[id] = t
-  end
-  if not t then return 1 end
-  return Svg.aspect(t)
-end
-function U.addSvg(id, s)
-  id = tonumber(id); svgStr[id] = s; svgTree[id] = nil
-end
-function U.missingSvgs()
-  local ids = {}
-  for id in pairs(svgNeed) do ids[#ids + 1] = id end
-  svgNeed = {}
-  return ids
-end
+local pendingRaster = false
+function U.addSvg(id, s) id = tonumber(id); svgStr[id] = s; svgTree[id] = nil; dirty = true end
+function U.missingSvgs() local ids = {}; for id in pairs(svgNeed) do ids[#ids + 1] = id end; svgNeed = {}; return ids end
 local function evict()
-  -- mantém no máximo ~260 imagens e ~700 textos (o console tem 1 GB de RAM)
   local n = 0
   for _ in pairs(svgImg) do n = n + 1 end
-  if n > 260 then
+  if n > 300 then
     local list = {}
     for k in pairs(svgImg) do list[#list + 1] = k end
     table.sort(list, function(a, b) return (svgUse[a] or 0) < (svgUse[b] or 0) end)
-    for i = 1, n - 200 do local k = list[i]; svgImg[k]:release(); svgImg[k] = nil; svgUse[k] = nil end
+    for i = 1, n - 220 do local k = list[i]; svgImg[k]:release(); svgImg[k] = nil; svgUse[k] = nil end
   end
   local m = 0
   for _ in pairs(svgStr) do m = m + 1 end
-  if m > 700 then
+  if m > 900 then
     local used = {}
     for k in pairs(svgImg) do used[tonumber(k:match("^(%d+)"))] = true end
     local list = {}
     for id in pairs(svgStr) do if not used[id] then list[#list + 1] = id end end
     table.sort(list)
-    for i = 1, m - 560 do local id = list[i]; if id then svgStr[id] = nil; svgTree[id] = nil end end
+    for i = 1, m - 700 do local id = list[i]; if id then svgStr[id] = nil; svgTree[id] = nil end end
   end
 end
-local function svgImage(id, w, h)
-  local key = id .. "@" .. w .. "x" .. h
+local function svgImage(id, w, h, fit)
+  w, h = max(1, floor(w + 0.5)), max(1, floor(h + 0.5))
+  local key = id .. "@" .. w .. "x" .. h .. "f" .. (fit or 0)
   local img = svgImg[key]
   svgClock = svgClock + 1
   if img then svgUse[key] = svgClock; return img end
-  if not svgStr[id] then svgNeed[id] = true; return nil end
-  if rasterBudget <= 0 then return nil end
+  if not svgStr[id] then if os.getenv('NL_DBG') then print('svg falta', id, type(id)) end svgNeed[id] = true; return nil end
+  if rasterBudget <= 0 then pendingRaster = true; return nil end
   local t0 = love.timer.getTime()
-  svgAspect(id)
   local t = svgTree[id]
+  if t == nil then
+    local ok, tr = pcall(Svg.load, svgStr[id])
+    t = ok and tr or false
+    if not ok then print("svg load " .. id .. ": " .. tostring(tr)) end
+    svgTree[id] = t
+  end
   if not t then return nil end
-  local ok, c = pcall(Svg.rasterize, t, w, h, Theme.text)
+  local par = t.par
+  if fit == 2 then t.par = "xMidYMid slice" elseif fit == 1 then t.par = "none" end
+  local ok, c = pcall(Svg.rasterize, t, w, h, { 0, 0, 0, 1 })
+  if os.getenv('NL_DBG') then print('svg rast', id, w, h, ok, c) end
+  t.par = par
   rasterBudget = rasterBudget - (love.timer.getTime() - t0)
   if not ok then print("svg " .. id .. ": " .. tostring(c)); svgTree[id] = false; return nil end
   svgImg[key] = c; svgUse[key] = svgClock
@@ -104,504 +107,552 @@ local function svgImage(id, w, h)
 end
 
 function U.init(fontDir)
-  FONT_R = fontDir .. "/Nunito-Regular.ttf"
-  FONT_B = fontDir .. "/Nunito-Bold.ttf"
-  FONT_E = fontDir .. "/NotoEmoji-Regular.ttf"
-  if not love.filesystem.getInfo(FONT_B) then FONT_B = FONT_R end
-  if not love.filesystem.getInfo(FONT_E) then FONT_E = nil end
-  Svg.setFontProvider(function(sz, bold) return Fonts.get(min(40, sz), bold) end)
-  L.init(Fonts, Theme, svgAspect)
+  FONTDIR = fontDir
+  loadEmoji()
+  Svg.setFontProvider(function(sz, bold) return font(bold and "n800" or "n400", min(40, sz)) end)
 end
 
--- ---------- vista -> camadas ----------
-local view
-local layers = {}     -- {id, kind, regions = {...}}
-local focusNid = 0    -- nid focado (do JS)
-local focusPseudo = nil -- região de leitura focada (sem botões)
-local lastTop = nil
-U.toast = nil
+-- ---------- estado da vista ----------
+local view               -- {d = itens, f = focáveis, L = camadas, r = retângulos}
+local scroll = {}        -- [id] = {x, y}  (posição de rolagem de cada contêiner, guardada entre vistas)
+local scInfo = {}        -- [id] = {x,y,w,h,sw,sh,vy,vx,parent,layer}
+local focus = 0          -- nid focado
+local entries = {}       -- focáveis da vista atual
+local byNid = {}
+local topLayer = 0       -- índice (0 = app) da camada que recebe o controle
+U.lastError = nil
 
-local function byId(n, id)
-  if type(n) ~= "table" or n[1] == "svg" then return nil end
-  if n[7] == id then return n end
-  for i = 8, #n do local r = byId(n[i], id); if r then return r end end
-  return nil
-end
-U.byId = function(id) return view and byId(view, id) end
-local function firstWithClass(n, c)
-  if type(n) ~= "table" or n[1] == "svg" then return nil end
-  if L.cls(n, c) then return n end
-  for i = 8, #n do local r = firstWithClass(n[i], c); if r then return r end end
-  return nil
-end
-
--- região: {x,y,w,h, scroll, contentH, ops, foc, id, scrollable}
-local regionScroll = {} -- rolagem guardada por id de região
-local function region(id, x, y, w, h, node, opts)
-  opts = opts or {}
-  local out = { ops = {}, foc = {} }
-  local st = L.rootStyle()
-  if node then
-    st = L.childStyle(node, opts.parentSt or st)
-    st.align = opts.align or st.align
-    local pad = opts.pad or 8
-    local _, ch = 0, 0
-    if opts.asChildren then
-      -- desenha os filhos sem a decoração do próprio nó
-      local tmp = { node[1], node[2], node[3] == "i" and "b" or node[3], 0, "", json.null, node[7] }
-      for i = 8, #node do tmp[#tmp + 1] = node[i] end
-      _, ch = L.block(tmp, st, pad, pad, w - pad * 2, out)
-    else
-      _, ch = L.block(node, st, pad, pad, w - pad * 2, out)
-    end
-    out.contentH = ch + pad * 2
-  else out.contentH = 0 end
-  local r = { id = id, x = x, y = y, w = w, h = h, ops = out.ops, foc = out.foc, contentH = out.contentH, scrollable = opts.scroll ~= false, bg = opts.bg, box = opts.box }
-  r.maxScroll = r.scrollable and max(0, r.contentH - h) or 0
-  if opts.fitH then r.h = min(h, r.contentH); r.maxScroll = r.scrollable and max(0, r.contentH - r.h) or 0 end
-  r.scroll = min(regionScroll[id] or 0, r.maxScroll)
-  return r
-end
-
--- monta as camadas a partir da vista
-local function build()
-  layers = {}
-  if not view then return end
-  local body = view
-  local bst = type(body[6]) == "table" and body[6] or {}
-  local tname = U.themeName or ""
-  if tname:find("light") or tname:find("claro") then Theme = THEMES.light else Theme = THEMES.dark end
-  local bg = L.color(bst.bg)
-  if bg then Theme.bg = bg end
-  L.setTheme(Theme)
-  for i = 8, #body do
-    local n = body[i]
-    if type(n) == "table" and n[1] ~= "svg" then
-      local id = n[7]
-      if id == "app" then
-        local lay = { id = "app", kind = "app", regions = {} }
-        local y = 0
-        local news = byId(n, "newsBar")
-        if news then lay.regions[#lay.regions + 1] = region("newsBar", 0, 0, W, 24, news, { scroll = false, pad = 2 }); y = 24 end
-        local hdr = byId(n, "hdr")
-        if hdr then
-          local r = region("hdr", 0, y, W, 60, hdr, { scroll = false, pad = 4, fitH = true })
-          lay.regions[#lay.regions + 1] = r; y = y + r.h
-        end
-        local nav = byId(n, "nav")
-        local navR
-        if nav then
-          navR = region("nav", 0, 0, W, 70, nav, { scroll = false, pad = 4, fitH = true })
-          navR.y = H - navR.h
-        end
-        local bottom = navR and navR.y or H
-        local palco = byId(n, "palco")
-        local colW = 236
-        if palco then
-          local pal = { id = "palco", kind = "palco", x = 0, y = y, w = colW, h = bottom - y, node = palco }
-          -- cena de fundo e figura
-          local cena = byId(palco, "cena")
-          local fig = byId(palco, "fig")
-          local ops, foc = {}, {}
-          local figH = min(170, pal.h - 120)
-          local function svgIn(node)
-            if not node then return nil end
-            for k = 8, #node do local c = node[k]; if type(c) == "table" and c[1] == "svg" then return c end end
-          end
-          local sc = svgIn(cena)
-          if sc then ops[#ops + 1] = { k = "svg", x = 0, y = 0, w = colW, h = figH, id = sc[7], cover = true } end
-          local sf = svgIn(fig)
-          if sf then
-            local asp = svgAspect(sf[7]) or 0.8
-            local fh = figH - 6
-            local fw = floor(fh * asp)
-            ops[#ops + 1] = { k = "svg", x = floor((colW - fw) / 2), y = 3, w = fw, h = fh, id = sf[7] }
-            if fig[2] ~= 0 then foc[#foc + 1] = { x = floor((colW - fw) / 2), y = 3, w = fw, h = fh, nid = fig[2], n = fig } end
-          end
-          local dir = firstWithClass(palco, "palco-dir")
-          local r = region("palcoDir", 0, y + figH, colW, bottom - y - figH, dir, { pad = 4 })
-          lay.regions[#lay.regions + 1] = { id = "palcoTop", x = 0, y = y, w = colW, h = figH, ops = ops, foc = foc, contentH = figH, scroll = 0, maxScroll = 0, bg = Theme.panel }
-          lay.regions[#lay.regions + 1] = r
-        end
-        local log = byId(n, "log")
-        if log then
-          local x0 = palco and colW + 2 or 0
-          local r = region("log", x0, y, W - x0, bottom - y, log, { pad = 6, asChildren = true })
-          r.reader = true
-          lay.regions[#lay.regions + 1] = r
-        end
-        if navR then lay.regions[#lay.regions + 1] = navR end
-        layers[#layers + 1] = lay
-      elseif id == "sheetWrap" then
-        local lay = { id = id, kind = "sheet", regions = {}, modal = true }
-        local sheet = firstWithClass(n, "sheet") or n
-        local head = firstWithClass(sheet, "sheet-head")
-        local y = 0
-        if head then local r = region("sheetHead", 0, 0, W, 64, head, { scroll = false, pad = 4, fitH = true }); r.bg = Theme.panel; lay.regions[#lay.regions + 1] = r; y = r.h end
-        local tools = byId(sheet, "sheetTools")
-        if tools then local r = region("sheetTools", 0, y, W, 90, tools, { scroll = false, pad = 4, fitH = true }); lay.regions[#lay.regions + 1] = r; y = y + r.h end
-        local nav = byId(sheet, "sheetNav")
-        local navR
-        if nav then navR = region("sheetNav", 0, 0, W, 64, nav, { scroll = false, pad = 3, fitH = true }); navR.y = H - navR.h; navR.bg = Theme.panel end
-        local body2 = byId(sheet, "sheetBody")
-        if body2 then local r = region("sheetBody", 0, y, W, (navR and navR.y or H) - y, body2, { pad = 8 }); r.reader = true; lay.regions[#lay.regions + 1] = r end
-        if navR then lay.regions[#lay.regions + 1] = navR end
-        layers[#layers + 1] = lay
-      elseif id == "modalWrap" or id == "gameWrap" then
-        local inner = byId(n, id == "modalWrap" and "modal" or "game") or n
-        local bw = id == "gameWrap" and 624 or 580
-        local r = region(inner[7] ~= "" and inner[7] or id, floor((W - bw) / 2), 0, bw, H - 24, inner, { pad = 12, fitH = true, asChildren = true })
-        r.y = floor((H - r.h) / 2); r.box = Theme.card; r.reader = true
-        layers[#layers + 1] = { id = id, kind = id == "gameWrap" and "game" or "modal", regions = { r }, modal = true, shade = true }
-      elseif id == "err" then
-        U.errText = L.textOf(n)
-      elseif id == "splash" then
-        local r = region("splash", 0, 0, W, H, n, { scroll = false, pad = 0, align = "center" })
-        r.bg = L.color(type(n[6]) == "table" and n[6].bg) or Theme.bg
-        -- centraliza na vertical
-        local off = max(0, floor((H - r.contentH) / 2))
-        for _, op in ipairs(r.ops) do op.y = op.y + off end
-        layers[#layers + 1] = { id = id, kind = "splash", regions = { r }, modal = true }
-      else
-        -- telas cheias (início, morte, atualização) e qualquer camada nova que o jogo criar
-        local r = region(id ~= "" and id or ("layer" .. i), 0, 0, W, H, n, { pad = 10 })
-        r.bg = L.color(type(n[6]) == "table" and n[6].bg) or Theme.bg
-        r.reader = true
-        local small = r.contentH < 140 and #r.foc == 0
-        if small then
-          -- aviso pequeno (toast): fica em cima, sem pegar o foco
-          r.h = r.contentH; r.y = 6; r.x = 40; r.w = W - 80; r.box = Theme.card; r.bg = nil
-          layers[#layers + 1] = { id = id, kind = "toast", regions = { r } }
-        else
-          layers[#layers + 1] = { id = id, kind = "full", regions = { r }, modal = true }
-        end
-      end
-    end
+local function scrollOf(id) local s = scroll[id]; if not s then s = { x = 0, y = 0 }; scroll[id] = s end return s end
+-- deslocamento de tela do conteúdo de um contêiner (soma das rolagens até a raiz)
+local function offset(id)
+  local ox, oy, n = 0, 0, 0
+  while id and id >= 0 and n < 40 do
+    local s = scroll[id]; if s then ox = ox - s.x; oy = oy - s.y end
+    local i = scInfo[id]; id = i and i.parent or nil; n = n + 1
   end
+  return ox, oy
+end
+local function clampScroll(id)
+  local i, s = scInfo[id], scroll[id]
+  if not i or not s then return end
+  s.y = max(0, min(s.y, i.sh - i.h)); s.x = max(0, min(s.x, i.sw - i.w))
+end
+-- retângulo de tela de um focável e se ele está visível dentro dos contêineres
+local function screenRect(e)
+  local ox, oy = offset(e.sc)
+  return e.x + ox, e.y + oy, e.w, e.h
+end
+local function visibleIn(e)
+  local x, y, w, h = screenRect(e)
+  local id = e.sc
+  local n = 0
+  while id and id >= 0 and n < 40 do
+    local i = scInfo[id]; if not i then break end
+    local px, py = offset(i.parent)
+    local cx, cy = i.x + px, i.y + py
+    if y + h <= cy + 1 or y >= cy + i.h - 1 or x + w <= cx + 1 or x >= cx + i.w - 1 then return false end
+    id = i.parent; n = n + 1
+  end
+  return y < H and y + h > 0 and x < W and x + w > 0
 end
 
--- camada que recebe o controle
-local function topLayer()
-  for i = #layers, 1, -1 do
-    local l = layers[i]
-    if l.kind ~= "toast" then return l end
-  end
-end
-U.topLayer = topLayer
-
--- todos os focáveis da camada, em coordenadas de tela
-local function focusList(lay)
-  local list = {}
-  if not lay then return list end
-  for _, r in ipairs(lay.regions) do
-    for _, f in ipairs(r.foc) do
-      list[#list + 1] = { f = f, r = r, x = r.x + f.x, y = r.y + f.y - (r.scroll or 0), w = f.w, h = f.h, nid = f.nid }
-    end
-    if r.reader and r.maxScroll > 0 and #r.foc == 0 then
-      list[#list + 1] = { pseudo = r, r = r, x = r.x, y = r.y, w = r.w, h = r.h, nid = -1 }
-    end
-  end
-  return list
-end
-local function current(list)
-  for _, e in ipairs(list) do
-    if focusPseudo and e.pseudo == focusPseudo then return e end
-    if not focusPseudo and e.nid == focusNid and e.nid > 0 then return e end
-  end
-end
-U.current = function() return current(focusList(topLayer())) end
-
-local function ensureVisible(e)
-  local r = e.r
-  if not r or r.maxScroll <= 0 or e.pseudo then return end
-  local top = e.f.y
-  local bot = e.f.y + e.f.h
-  if top - r.scroll < 4 then r.scroll = max(0, top - 8)
-  elseif bot - r.scroll > r.h - 4 then r.scroll = min(r.maxScroll, bot - r.h + 8) end
-  regionScroll[r.id] = r.scroll
-end
-
-local function setFocus(e)
-  if not e then return end
-  if e.pseudo then focusPseudo = e.pseudo; focusNid = 0 else focusPseudo = nil; focusNid = e.nid; ensureVisible(e) end
-  U.onFocus(e)
-end
-
--- primeiro foco de uma camada nova: o botão principal
-local PREF = { "nAge", "stRand", "stCont", "mgOk", "dNew" }
-local function defaultFocus(lay, list)
-  if #list == 0 then return nil end
-  if lay.kind == "app" then
-    for _, e in ipairs(list) do if e.f.n and e.f.n[7] == "nAge" then return e end end
-  end
-  if lay.kind == "modal" then
-    -- primeira escolha do modal
-    for _, e in ipairs(list) do if e.f.n and not e.f.dis and (L.cls(e.f.n, "btn")) then return e end end
-  end
-  if lay.kind == "sheet" then
-    for _, e in ipairs(list) do if e.r.id == "sheetBody" and not e.pseudo then return e end end
-  end
-  for _, id in ipairs(PREF) do for _, e in ipairs(list) do if e.f.n and e.f.n[7] == id then return e end end end
-  for _, e in ipairs(list) do if not e.pseudo and not e.f.dis then return e end end
-  return list[1]
-end
-
-function U.setView(v, theme)
+-- ---------- vista nova ----------
+function U.setView(v)
   view = v
-  U.themeName = theme
-  local prevTop = lastTop
-  build()
-  local lay = topLayer()
-  lastTop = lay and (lay.id .. ":" .. lay.kind) or nil
-  local list = focusList(lay)
-  local cur = current(list)
-  if lastTop ~= prevTop or not cur then
-    if lastTop ~= prevTop then focusPseudo = nil end
-    -- tenta manter o mesmo nid; senão o foco padrão
-    if not cur then
-      local d = defaultFocus(lay or {}, list)
-      if d then setFocus(d) end
+  dirty = true
+  scInfo = {}
+  for _, it in ipairs(v.d or {}) do
+    if it[1] == "sc" then
+      local id = it[2]
+      scInfo[id] = { x = it[3], y = it[4], w = it[5], h = it[6], sw = it[7], sh = it[8], vy = it[10] == 1, vx = it[11] == 1, parent = it[12], layer = it[13] or 0 }
+      scrollOf(id); clampScroll(id)
     end
-  else
-    ensureVisible(cur)
+  end
+  entries, byNid = {}, {}
+  local nL = #(v.L or { "app" })
+  topLayer = nL - 1
+  for _, f in ipairs(v.f or {}) do
+    local info = f[9] or {}
+    local e = { nid = f[1], x = f[2], y = f[3], w = f[4], h = f[5], sc = f[6], fl = f[7], layer = f[8] or 0, id = info.id, pid = info.pid, tx = info.tx,
+      ctl = info.ctl, ty = info.ty, data = info.x, dis = (f[7] % 4) >= 2 }
+    entries[#entries + 1] = e
+    byNid[e.nid] = e
+  end
+  if not byNid[focus] or byNid[focus].layer ~= topLayer then
+    -- foco some ou mudou de camada: primeiro botão visível da camada de cima
+    local best
+    for _, e in ipairs(entries) do
+      if e.layer == topLayer and visibleIn(e) and not e.dis then
+        if not best then best = e end
+      end
+    end
+    if not best then for _, e in ipairs(entries) do if e.layer == topLayer then best = e; break end end end
+    local old = focus
+    focus = best and best.nid or 0
+    if focus ~= old and focus > 0 and U.onFocus then U.onFocus(best) end
   end
 end
+function U.kind() return view and view.L and view.L[topLayer + 1] or "app" end
+function U.topLayer() return { kind = U.kind() } end
 
--- foco pedido pelo JS (el.focus())
-function U.focusNid(n)
-  local list = focusList(topLayer())
-  for _, e in ipairs(list) do if e.nid == n then setFocus(e); return true end end
-  focusNid = n
+-- ---------- rolagem ----------
+local function ensureVisible(e, margin)
+  margin = margin or 10
+  local id, n = e.sc, 0
+  while id and id >= 0 and n < 40 do
+    local i = scInfo[id]; if not i then break end
+    local s = scrollOf(id)
+    local x, y, w, h = screenRect(e)
+    local px, py = offset(i.parent)
+    local cy, cx = i.y + py, i.x + px
+    if i.vy then
+      if y < cy + margin then s.y = s.y - (cy + margin - y)
+      elseif y + h > cy + i.h - margin then s.y = s.y + min(y + h - (cy + i.h - margin), y - (cy + margin)) end
+    end
+    if i.vx then
+      if x < cx + margin then s.x = s.x - (cx + margin - x)
+      elseif x + w > cx + i.w - margin then s.x = s.x + min(x + w - (cx + i.w - margin), x - (cx + margin)) end
+    end
+    clampScroll(id)
+    id = i.parent; n = n + 1
+  end
+  dirty = true
 end
-
--- rolagem pedida pelo JS
+-- contêiner que rola com L2/R2 ou na leitura: o do foco, senão o maior da camada de cima
+local function mainScroller(prefer)
+  local id = prefer
+  while id and id >= 0 do
+    local i = scInfo[id]
+    if i and i.vy and i.sh > i.h + 2 then return id end
+    id = i and i.parent or nil
+  end
+  local best, area = nil, 0
+  for sid, i in pairs(scInfo) do
+    if i.vy and i.sh > i.h + 2 and (i.layer or 0) == topLayer and i.w * i.h > area then best, area = sid, i.w * i.h end
+  end
+  return best
+end
+function U.scrollBy(d)
+  local e = byNid[focus]
+  local id = mainScroller(e and e.sc)
+  if not id then return false end
+  local s = scrollOf(id); local y0 = s.y
+  s.y = s.y + d; clampScroll(id); dirty = true
+  -- o foco acompanha: se saiu da tela, vai para o primeiro visível
+  if e and not visibleIn(e) then
+    for _, c in ipairs(entries) do if c.layer == topLayer and visibleIn(c) then focus = c.nid; if U.onFocus then U.onFocus(c) end break end end
+  end
+  return s.y ~= y0
+end
 function U.scrollOp(o)
-  for _, lay in ipairs(layers) do
-    for _, r in ipairs(lay.regions) do
-      if o.t == "scrollSet" and (r.id == o.id or (o.id == "" and false)) then
-        r.scroll = min(r.maxScroll, max(0, o.v or 0)); regionScroll[r.id] = r.scroll
-      elseif o.t == "scrollBy" and r.id == o.id then
-        r.scroll = min(r.maxScroll, max(0, r.scroll + (o.d or 0))); regionScroll[r.id] = r.scroll
-      elseif o.t == "scrollTo" then
-        if r.id == o.id then
-          r.scroll = 0; regionScroll[r.id] = 0
-        else
-          for _, f in ipairs(r.foc) do if f.nid == o.n then
-            local want = o.start and f.y - 4 or f.y - floor(r.h / 3)
-            r.scroll = min(r.maxScroll, max(0, want)); regionScroll[r.id] = r.scroll
-          end end
-          -- seções (sheetSec*) não são focáveis: procura pelo id no layout não dá; usa o próximo foco depois
-        end
-      end
-    end
+  local id = o.n
+  if o.t == "scrollTo" then
+    local e = byNid[id]
+    if not e and view and view.r and view.r[tostring(id)] then local r = view.r[tostring(id)]; e = { x = r[1], y = r[2], w = r[3], h = r[4], sc = r[5] } end
+    if e then ensureVisible(e, 6) end
+    return
   end
-  if o.t == "scrollSet" and not next(layers) then regionScroll[o.id] = o.v end
-  if o.t == "scrollSet" then regionScroll[o.id] = o.v end
+  if not scInfo[id] then
+    -- o elemento não rola: tenta pelo id da raiz da página
+    if o.id == "" or o.id == nil then return end
+    return
+  end
+  local s = scrollOf(id)
+  if o.t == "scrollSet" then if o.v then s.y = o.v end if o.x then s.x = o.x end
+  elseif o.t == "scrollBy" then s.y = s.y + (o.d or 0) end
+  clampScroll(id); dirty = true
+end
+function U.scrollState()
+  local out = {}
+  for id, s in pairs(scroll) do if scInfo[id] and id > 0 then out[#out + 1] = { id = id, top = floor(s.y + 0.5), left = floor(s.x + 0.5) } end end
+  return out
 end
 
--- estado de rolagem para o JS (scrollTop / scrollHeight)
-function U.scrollState()
-  local t = {}
-  for _, lay in ipairs(layers) do
-    for _, r in ipairs(lay.regions) do
-      if r.id == "log" or r.id == "sheetBody" or r.id == "modal" or r.id == "game" then
-        t[#t + 1] = { id = r.id, top = floor(r.scroll), h = floor(r.contentH), ch = floor(r.h) }
+-- ---------- foco ----------
+function U.focusNid(n)
+  local e = byNid[n]
+  if not e then return end
+  if focus ~= n then focus = n; if U.onFocus then U.onFocus(e) end end
+  ensureVisible(e)
+end
+function U.focusedEntry() return byNid[focus] end
+local function cands() local t = {}; for _, e in ipairs(entries) do if e.layer == topLayer then t[#t + 1] = e end end return t end
+function U.move(dx, dy)
+  local cur = byNid[focus]
+  local list = cands()
+  if #list == 0 then if dy ~= 0 then U.scrollBy(dy * 120) end return end
+  if not cur or cur.layer ~= topLayer then U.focusNid(list[1].nid); return end
+  local x0, y0, w0, h0 = screenRect(cur)
+  local cx0, cy0 = x0 + w0 / 2, y0 + h0 / 2
+  local best, bs
+  for _, e in ipairs(list) do
+    if e ~= cur then
+      local x, y, w, h = screenRect(e)
+      local cx, cy = x + w / 2, y + h / 2
+      local ok, prim, ortho
+      if dy > 0 then ok = y >= y0 + h0 - 4 or (cy > cy0 + 4 and y > y0 + 2); prim = max(0, y - (y0 + h0)); ortho = max(0, max(x, x0) - min(x + w, x0 + w0)) + abs(cx - cx0) * 0.05
+      elseif dy < 0 then ok = y + h <= y0 + 4 or (cy < cy0 - 4 and y + h < y0 + h0 - 2); prim = max(0, y0 - (y + h)); ortho = max(0, max(x, x0) - min(x + w, x0 + w0)) + abs(cx - cx0) * 0.05
+      elseif dx > 0 then ok = x >= x0 + w0 - 4 or (cx > cx0 + 4 and x > x0 + 2); prim = max(0, x - (x0 + w0)); ortho = max(0, max(y, y0) - min(y + h, y0 + h0)) * 2 + abs(cy - cy0) * 0.05
+      else ok = x + w <= x0 + 4 or (cx < cx0 - 4 and x + w < x0 + w0 - 2); prim = max(0, x0 - (x + w)); ortho = max(0, max(y, y0) - min(y + h, y0 + h0)) * 2 + abs(cy - cy0) * 0.05 end
+      if ok then
+        local sc = prim + ortho * 2
+        if not bs or sc < bs then best, bs = e, sc end
       end
     end
   end
+  -- leitura: antes de pular para longe, rola o texto que ainda não apareceu
+  if dy ~= 0 then
+    local sid = mainScroller(cur.sc)
+    if sid then
+      local i, s = scInfo[sid], scrollOf(sid)
+      local _, py = offset(i.parent)
+      local top, bot = i.y + py, i.y + py + i.h
+      local farther = not best
+      if best then local _, by, _, bh = screenRect(best); farther = (dy > 0 and by + bh > bot) or (dy < 0 and by < top) end
+      local can = (dy > 0 and s.y < i.sh - i.h - 1) or (dy < 0 and s.y > 1)
+      if farther and can and (not best or best.sc == sid or true) then
+        local step = i.h * 0.6
+        if best then local _, by, _, bh = screenRect(best); if dy > 0 then step = min(step, max(24, by + bh - bot + 10)) else step = min(step, max(24, top - by + 10)) end end
+        s.y = s.y + dy * step; clampScroll(sid); dirty = true
+        if best and visibleIn(best) then U.focusNid(best.nid) elseif not visibleIn(cur) then for _, c in ipairs(list) do if visibleIn(c) then focus = c.nid; if U.onFocus then U.onFocus(c) end break end end end
+        return
+      end
+    end
+  end
+  if best then U.focusNid(best.nid) end
+end
+function U.findById(id) for _, e in ipairs(entries) do if e.id == id and e.layer == topLayer then return e end end end
+function U.findAny(id) for _, e in ipairs(entries) do if e.id == id then return e end end end
+function U.findByText(pat) for _, e in ipairs(entries) do if e.layer == topLayer and e.tx and e.tx:find(pat) then return e end end end
+function U.tabs(pid)
+  local t = {}
+  for _, e in ipairs(entries) do if e.pid == pid then t[#t + 1] = e end end
+  table.sort(t, function(a, b) return a.x < b.x end)
   return t
 end
 
--- ---------- navegação ----------
-function U.move(dx, dy)
-  local lay = topLayer()
-  local list = focusList(lay)
-  local cur = current(list)
-  if not cur then local d = defaultFocus(lay or {}, list); if d then setFocus(d) end return end
-  -- região de leitura focada: cima/baixo rolam até a borda
-  if cur.pseudo and dy ~= 0 then
-    local r = cur.pseudo
-    local before = r.scroll
-    r.scroll = min(r.maxScroll, max(0, r.scroll + dy * 60)); regionScroll[r.id] = r.scroll
-    if r.scroll ~= before then return end
-  end
-  -- dentro de uma região com rolagem: se o próximo foco está longe, rola primeiro (lê textos longos)
-  local cx, cy = cur.x + cur.w / 2, cur.y + cur.h / 2
-  local best, bestScore
-  for _, e in ipairs(list) do
-    if e ~= cur then
-      local ex, ey = e.x + e.w / 2, e.y + e.h / 2
-      local ok, main, side
-      if dy > 0 then ok = e.y >= cur.y + cur.h - 4 or (ey > cy + 4 and e.y > cur.y); main = e.y - (cur.y + cur.h); side = abs(ex - cx)
-      elseif dy < 0 then ok = e.y + e.h <= cur.y + 4 or (ey < cy - 4 and e.y + e.h < cur.y + cur.h); main = cur.y - (e.y + e.h); side = abs(ex - cx)
-      elseif dx > 0 then ok = e.x >= cur.x + cur.w - 4 or (ex > cx + 4 and abs(ey - cy) < max(cur.h, e.h)); main = e.x - (cur.x + cur.w); side = abs(ey - cy)
-      else ok = e.x + e.w <= cur.x + 4 or (ex < cx - 4 and abs(ey - cy) < max(cur.h, e.h)); main = cur.x - (e.x + e.w); side = abs(ey - cy) end
-      if ok then
-        -- sobreposição no eixo de lado conta como alinhado
-        local overlap
-        if dy ~= 0 then overlap = min(cur.x + cur.w, e.x + e.w) - max(cur.x, e.x) else overlap = min(cur.y + cur.h, e.y + e.h) - max(cur.y, e.y) end
-        if overlap > 0 then side = 0 end
-        local score = max(0, main) + side * (dy ~= 0 and 1.6 or 2.5)
-        if e.r ~= cur.r then score = score + 30 end
-        if not bestScore or score < bestScore then best, bestScore = e, score end
+-- ---------- pintura ----------
+local cur = { 1, 1, 1, 1 }
+local function setC(c, a) lg.setColor(c[1], c[2], c[3], (c[4] or 1) * (a or 1)) end
+local function rrect(mode, x, y, w, h, r)
+  if w <= 0 or h <= 0 then return end
+  if type(r) == "table" then
+    local a, b, c, d = r[1], r[2], r[3], r[4]
+    if a == b and b == c and c == d then r = a else
+      local pts = {}
+      local function arc(cx, cy, rad, a0)
+        if rad <= 0 then pts[#pts + 1] = cx; pts[#pts + 1] = cy; return end
+        for i = 0, 6 do local t = a0 + (pi / 2) * i / 6; pts[#pts + 1] = cx + cos(t) * rad; pts[#pts + 1] = cy + sin(t) * rad end
       end
-    end
-  end
-  local r = cur.r
-  if dy ~= 0 and r and r.maxScroll > 0 and not cur.pseudo then
-    -- o próximo está fora da vista? então rola um pedaço
-    local nextVisible = best and best.r == r and best.y >= r.y - 2 and best.y + best.h <= r.y + r.h + 2
-    local canScroll = (dy > 0 and r.scroll < r.maxScroll) or (dy < 0 and r.scroll > 0)
-    if canScroll and (not best or (best.r == r and not nextVisible and abs(best.y - cur.y) > r.h * 0.6) or best.r ~= r) then
-      local step = floor(r.h * 0.55)
-      if best and best.r == r then
-        local dist = dy > 0 and (best.y + best.h - (r.y + r.h)) or (r.y - best.y)
-        step = min(step, max(24, dist + 8))
-      end
-      r.scroll = min(r.maxScroll, max(0, r.scroll + dy * step)); regionScroll[r.id] = r.scroll
-      -- o foco atual saiu da tela: passa para o primeiro visível na direção
-      local top, bot = cur.f.y - r.scroll, cur.f.y + cur.f.h - r.scroll
-      if bot < 0 or top > r.h then
-        local pick
-        for _, e in ipairs(focusList(lay)) do
-          if e.r == r and not e.pseudo and e.y >= r.y and e.y + e.h <= r.y + r.h then
-            if not pick or (dy > 0 and e.y < pick.y) or (dy < 0 and e.y > pick.y) then pick = e end
-          end
-        end
-        if pick then focusNid = pick.nid; focusPseudo = nil; U.onFocus(pick) end
-      end
+      arc(x + a, y + a, a, pi); arc(x + w - b, y + b, b, -pi / 2); arc(x + w - c, y + h - c, c, 0); arc(x + d, y + h - d, d, pi / 2)
+      if mode == "fill" then lg.polygon("fill", pts) else pts[#pts + 1] = pts[1]; pts[#pts + 1] = pts[2]; lg.line(pts) end
       return
     end
   end
-  if best then setFocus(best) end
+  r = min(r or 0, w / 2, h / 2)
+  if r > 0.5 then lg.rectangle(mode, x, y, w, h, r, r, max(4, floor(r))) else lg.rectangle(mode, x, y, w, h) end
 end
-
-function U.scrollBy(d)
-  -- L2/R2 e analógico direito: rola a região focada (ou a principal)
-  local lay = topLayer()
-  local list = focusList(lay)
-  local cur = current(list)
-  local r = cur and cur.r
-  if not r or r.maxScroll <= 0 then
-    for _, rr in ipairs(lay and lay.regions or {}) do if rr.maxScroll > 0 then r = rr end end
+-- recortes: tesoura quando é retângulo reto, stencil quando tem canto arredondado
+local clipStack = {}
+local stencilLevel = 0
+local function applyScissor()
+  local sx, sy, sw, sh = 0, 0, W, H
+  for _, c in ipairs(clipStack) do
+    if c.rect then
+      local x1, y1 = max(sx, c.x), max(sy, c.y)
+      local x2, y2 = min(sx + sw, c.x + c.w), min(sy + sh, c.y + c.h)
+      sx, sy, sw, sh = x1, y1, max(0, x2 - x1), max(0, y2 - y1)
+    end
   end
-  if not r or r.maxScroll <= 0 then return end
-  r.scroll = min(r.maxScroll, max(0, r.scroll + d)); regionScroll[r.id] = r.scroll
-  if cur and cur.r == r and not cur.pseudo then
-    local top, bot = cur.f.y - r.scroll, cur.f.y + cur.f.h - r.scroll
-    if bot < 0 or top > r.h then
-      for _, e in ipairs(focusList(lay)) do
-        if e.r == r and not e.pseudo and e.y >= r.y and e.y + e.h <= r.y + r.h then focusNid = e.nid; break end
+  lg.setScissor(floor(sx), floor(sy), max(0, math.ceil(sw)), max(0, math.ceil(sh)))
+end
+local function pushClip(x, y, w, h, r)
+  local tx, ty = lg.transformPoint(0, 0)
+  local c = { x = x + tx, y = y + ty, w = w, h = h, rect = true }
+  clipStack[#clipStack + 1] = c
+  applyScissor()
+  if r and r ~= 0 then
+    c.stencil = true
+    stencilLevel = stencilLevel + 1
+    lg.stencil(function() rrect("fill", x, y, w, h, r) end, "increment", 1, true)
+    lg.setStencilTest("gequal", stencilLevel)
+  end
+end
+local function popClip()
+  local c = table.remove(clipStack)
+  if c and c.stencil then
+    lg.stencil(function() rrect("fill", c.x - select(1, lg.transformPoint(0, 0)), c.y - select(2, lg.transformPoint(0, 0)), c.w, c.h, 0) end, "decrement", 1, true)
+    stencilLevel = stencilLevel - 1
+    if stencilLevel > 0 then lg.setStencilTest("gequal", stencilLevel) else lg.setStencilTest() end
+  end
+  applyScissor()
+end
+-- gradientes como malhas (em cache)
+local meshCache, meshN = {}, 0
+local function gradMesh(it)
+  local key = table.concat({ it[4], it[5], it[7], it[8], it[9], it[10] }, ",") .. require("nl_json").encode(it[11])
+  local m = meshCache[key]
+  if m then return m end
+  local w, h, kind, ang, cx, cy, stops = it[4], it[5], it[7], it[8], it[9], it[10], it[11]
+  local verts = {}
+  if kind == "l" then
+    local a = ang * pi / 180
+    local dx, dy = sin(a), -cos(a)
+    local len = abs(w * dx) + abs(h * dy)
+    local nx, ny = -dy, dx
+    local D = sqrt(w * w + h * h) / 2 + 4
+    local mx, my = w / 2, h / 2
+    local function add(p, c)
+      local px, py = mx + dx * (p - 0.5) * len, my + dy * (p - 0.5) * len
+      verts[#verts + 1] = { px + nx * D, py + ny * D, 0, 0, c[1], c[2], c[3], c[4] }
+      verts[#verts + 1] = { px - nx * D, py - ny * D, 0, 0, c[1], c[2], c[3], c[4] }
+    end
+    add(-2, stops[1][2])
+    for _, s in ipairs(stops) do add(s[1], s[2]) end
+    add(3, stops[#stops][2])
+    m = lg.newMesh(verts, "strip", "static")
+  else
+    local ox, oy = cx * w, cy * h
+    local R = max(sqrt(ox * ox + oy * oy), sqrt((w - ox) ^ 2 + oy ^ 2), sqrt(ox ^ 2 + (h - oy) ^ 2), sqrt((w - ox) ^ 2 + (h - oy) ^ 2))
+    local N = 32
+    local tris = {}
+    local function ring(p) return p * R end
+    local prev = nil
+    local list = { { 0, stops[1][2] } }
+    for _, s in ipairs(stops) do list[#list + 1] = s end
+    list[#list + 1] = { 1.5, stops[#stops][2] }
+    for k = 2, #list do
+      local r0, r1, c0, c1 = ring(list[k - 1][1]), ring(list[k][1]), list[k - 1][2], list[k][2]
+      for i = 0, N - 1 do
+        local a0, a1 = 2 * pi * i / N, 2 * pi * (i + 1) / N
+        local p00 = { ox + cos(a0) * r0, oy + sin(a0) * r0, 0, 0, c0[1], c0[2], c0[3], c0[4] }
+        local p01 = { ox + cos(a1) * r0, oy + sin(a1) * r0, 0, 0, c0[1], c0[2], c0[3], c0[4] }
+        local p10 = { ox + cos(a0) * r1, oy + sin(a0) * r1, 0, 0, c1[1], c1[2], c1[3], c1[4] }
+        local p11 = { ox + cos(a1) * r1, oy + sin(a1) * r1, 0, 0, c1[1], c1[2], c1[3], c1[4] }
+        tris[#tris + 1] = p00; tris[#tris + 1] = p10; tris[#tris + 1] = p11
+        tris[#tris + 1] = p00; tris[#tris + 1] = p11; tris[#tris + 1] = p01
       end
     end
+    m = lg.newMesh(tris, "triangles", "static")
+  end
+  meshN = meshN + 1
+  if meshN > 300 then for k, v in pairs(meshCache) do v:release() end meshCache = {}; meshN = 1 end
+  meshCache[key] = m
+  return m
+end
+local function shadow(it)
+  local x, y, w, h, r, ox, oy, bl, sp, c = it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9], it[10], it[11]
+  local base = type(r) == "table" and r[1] or (r or 0)
+  local steps = bl > 0 and 4 or 1
+  for i = steps, 1, -1 do
+    local e = sp + bl * (i / steps) * 0.6
+    lg.setColor(c[1], c[2], c[3], c[4] * (bl > 0 and 0.35 / steps * (1.6 - i / steps) or 1))
+    rrect("fill", x + ox - e, y + oy - e, w + 2 * e, h + 2 * e, base + e)
   end
 end
-
-function U.focusedEntry() return current(focusList(topLayer())) end
-function U.findById(id)
-  for _, e in ipairs(focusList(topLayer())) do if e.f.n and e.f.n[7] == id then return e end end
+-- ---------- emoji colorido (atlas gerado por tools/emoji.py; mesmas regras de agrupamento do emoji_scan.py) ----------
+local EMO = { img = nil, quads = {}, cell = 48 }
+loadEmoji = function()
+  local ok, raw = pcall(love.filesystem.read, FONTDIR .. "/emoji.json")
+  if not ok or not raw then return end
+  local j = require("nl_json").decode(raw)
+  local ok2, img = pcall(lg.newImage, FONTDIR .. "/emoji.png", { mipmaps = true })
+  if not ok2 then return end
+  img:setFilter("linear", "linear"); pcall(img.setMipmapFilter, img, "linear")
+  EMO.img, EMO.cell = img, j.cell
+  local W2, H2 = img:getDimensions()
+  for k, xy in pairs(j.map) do EMO.quads[k] = lg.newQuad(xy[1], xy[2], j.cell, j.cell, W2, H2) end
 end
-function U.findAny(id)
-  for _, lay in ipairs(layers) do
-    for _, r in ipairs(lay.regions) do for _, f in ipairs(r.foc) do if f.n and f.n[7] == id then return f end end end
-  end
+local EP = { { 0x231A, 0x231B }, { 0x23E9, 0x23EC }, { 0x23F0, 0x23F0 }, { 0x23F3, 0x23F3 }, { 0x25FD, 0x25FE }, { 0x2614, 0x2615 }, { 0x2648, 0x2653 }, { 0x267F, 0x267F }, { 0x2693, 0x2693 }, { 0x26A1, 0x26A1 }, { 0x26AA, 0x26AB }, { 0x26BD, 0x26BE }, { 0x26C4, 0x26C5 }, { 0x26CE, 0x26CE }, { 0x26D4, 0x26D4 }, { 0x26EA, 0x26EA }, { 0x26F2, 0x26F3 }, { 0x26F5, 0x26F5 }, { 0x26FA, 0x26FA }, { 0x26FD, 0x26FD }, { 0x2705, 0x2705 }, { 0x270A, 0x270B }, { 0x2728, 0x2728 }, { 0x274C, 0x274C }, { 0x274E, 0x274E }, { 0x2753, 0x2755 }, { 0x2757, 0x2757 }, { 0x2795, 0x2797 }, { 0x27B0, 0x27B0 }, { 0x27BF, 0x27BF }, { 0x2B1B, 0x2B1C }, { 0x2B50, 0x2B50 }, { 0x2B55, 0x2B55 } }
+local function isRI(c) return c >= 0x1F1E6 and c <= 0x1F1FF end
+local function pres(c)
+  if c >= 0x1F000 then return true end
+  for _, r in ipairs(EP) do if c >= r[1] and c <= r[2] then return true end end
+  return false
 end
--- botões cujo texto bate com um padrão (para B = "Voltar/Cancelar" num modal)
-function U.findByText(pat)
-  for _, e in ipairs(focusList(topLayer())) do
-    if e.f.n and not e.pseudo then
-      local t = L.textOf(e.f.n):gsub("^%s+", ""):gsub("%s+$", "")
-      if t:lower():find(pat) then return e end
-    end
-  end
-end
-function U.tabs(id)
-  local list = {}
-  for _, lay in ipairs(layers) do for _, r in ipairs(lay.regions) do if r.id == id then for _, f in ipairs(r.foc) do list[#list + 1] = f end end end end
-  table.sort(list, function(a, b) return a.y < b.y or (a.y == b.y and a.x < b.x) end)
-  return list
-end
-
--- ---------- desenho ----------
-local function setC(c, a) if c then lg.setColor(c[1], c[2], c[3], (c[4] or 1) * (a or 1)) end end
-local function drawOps(r, alpha)
-  local sc = r.scroll or 0
-  local top, bot = sc - 40, sc + r.h + 40
-  for _, op in ipairs(r.ops) do
-    local oy = op.y
-    local oh = op.h or 24
-    if oy + oh >= top and oy <= bot then
-      local k = op.k
-      if k == "rect" then
-        if op.c then setC(op.c, alpha); lg.rectangle("fill", op.x, op.y, op.w, op.h, op.r or 0, op.r or 0) end
-        if op.bc then setC(op.bc, alpha); lg.setLineWidth(1); lg.rectangle("line", op.x + 0.5, op.y + 0.5, op.w - 1, op.h - 1, op.r or 0, op.r or 0) end
-      elseif k == "text" then
-        setC(op.c or Theme.text, alpha); lg.setFont(op.font)
-        if op.clip then
-          local sx, sy, sw, sh = lg.getScissor()
-          lg.intersectScissor(r.x + op.x, r.y + op.y - sc, op.clip, op.font:getHeight() + 2)
-          lg.print(op.s, op.x, op.y)
-          lg.setScissor(sx, sy, sw, sh)
-        else lg.print(op.s, op.x, op.y) end
-      elseif k == "svg" then
-        local img = svgImage(op.id, op.w, op.h)
-        if img then lg.setColor(1, 1, 1, alpha or 1); lg.draw(img, op.x, op.y)
-        else lg.setColor(1, 1, 1, 0.06); lg.rectangle("fill", op.x, op.y, op.w, op.h, 4, 4) end
-      elseif k == "dim" then
-        lg.setColor(Theme.bg[1], Theme.bg[2], Theme.bg[3], 0.5); lg.rectangle("fill", op.x, op.y, op.w, op.h, op.r or 0, op.r or 0)
+local function maybe(c) return c >= 0x1F000 or (c >= 0x2000 and c <= 0x2BFF) or c == 0xA9 or c == 0xAE or c == 0x3030 or c == 0x303D or c == 0x3297 or c == 0x3299 or c == 0x23 or c == 0x2A or (c >= 0x30 and c <= 0x39) end
+-- divide em pedaços {texto} e {emoji = chave do atlas, base = 1º código}
+local segCache, segN = {}, 0
+local function segments(s)
+  local sc = segCache[s]
+  if sc then return sc end
+  local cps = {}
+  for _, c in utf8.codes(s) do cps[#cps + 1] = c end
+  local out, buf, i, n = {}, {}, 1, #cps
+  local function flush() if #buf > 0 then out[#out + 1] = { t = utf8.char(unpack(buf)) }; buf = {} end end
+  while i <= n do
+    local c, nx = cps[i], cps[i + 1] or 0
+    local seq
+    if isRI(c) and isRI(nx) then seq = { c, nx }; i = i + 2
+    elseif (pres(c) and not isRI(c)) or (maybe(c) and (nx == 0xFE0F or nx == 0x20E3)) then
+      seq = { c }; i = i + 1
+      while i <= n do
+        local d = cps[i]
+        if d == 0xFE0F or d == 0x20E3 or (d >= 0x1F3FB and d <= 0x1F3FF) or (d >= 0xE0020 and d <= 0xE007F) then seq[#seq + 1] = d; i = i + 1
+        elseif d == 0x200D and i < n then seq[#seq + 1] = d; seq[#seq + 1] = cps[i + 1]; i = i + 2
+        else break end
       end
     end
-  end
-end
-
-local function drawRegion(r, focus, alpha)
-  lg.push()
-  if r.box then
-    setC(r.box, alpha); lg.rectangle("fill", r.x - 2, r.y - 2, r.w + 4, r.h + 4, 14, 14)
-    setC(Theme.line, alpha); lg.setLineWidth(1); lg.rectangle("line", r.x - 2.5, r.y - 2.5, r.w + 5, r.h + 5, 14, 14)
-  elseif r.bg then setC(r.bg, alpha); lg.rectangle("fill", r.x, r.y, r.w, r.h) end
-  lg.setScissor(r.x, r.y, r.w, r.h)
-  lg.translate(r.x, r.y - floor(r.scroll or 0))
-  drawOps(r, alpha)
-  if focus and focus.r == r and not focus.pseudo then
-    local f = focus.f
-    local t = love.timer.getTime()
-    local a = 0.75 + 0.25 * math.sin(t * 5)
-    setC(Theme.focus, a); lg.setLineWidth(3)
-    lg.rectangle("line", f.x - 2, f.y - 2, f.w + 4, f.h + 4, 9, 9)
-  end
-  lg.pop()
-  lg.setScissor()
-  -- barra de rolagem
-  if r.maxScroll > 0 then
-    local trackH = r.h - 8
-    local th = max(18, trackH * r.h / r.contentH)
-    local ty = r.y + 4 + (trackH - th) * (r.scroll / r.maxScroll)
-    setC(Theme.dim, 0.35 * (alpha or 1)); lg.rectangle("fill", r.x + r.w - 5, ty, 3, th, 2, 2)
-    if focus and focus.pseudo == r then
-      setC(Theme.focus, 0.9); lg.setLineWidth(2); lg.rectangle("line", r.x + 1, r.y + 1, r.w - 2, r.h - 2, 6, 6)
+    if seq then
+      local parts = {}
+      for _, d in ipairs(seq) do if d ~= 0xFE0F then parts[#parts + 1] = string.format("%x", d) end end
+      local key = table.concat(parts, "_")
+      if EMO.quads[key] then flush(); out[#out + 1] = { emoji = key, base = seq[1] }
+      else for _, d in ipairs(seq) do buf[#buf + 1] = d end end
+    else
+      if not (c == 0xFE0F or c == 0x200D or (c >= 0xFE00 and c <= 0xFE0F) or (c >= 0x1F3FB and c <= 0x1F3FF)) then buf[#buf + 1] = c end
+      i = i + 1
     end
   end
+  flush()
+  segN = segN + 1
+  if segN > 4000 then segCache, segN = {}, 0 end
+  segCache[s] = out
+  return out
 end
-
-function U.draw()
-  rasterBudget = 0.012 -- até 12 ms por quadro desenhando rostos novos
-  lg.clear(Theme.bg[1], Theme.bg[2], Theme.bg[3], 1)
-  local top = topLayer()
-  local focus = current(focusList(top))
-  -- só desenha a partir da última camada que cobre a tela inteira
-  local start = 1
-  for i = #layers, 1, -1 do local k = layers[i].kind; if k == "app" or k == "full" or k == "sheet" or k == "splash" then start = i; break end end
-  for i = start, #layers do
-    local lay = layers[i]
-    if lay.shade then lg.setColor(Theme.shade); lg.rectangle("fill", 0, 0, W, H) end
-    for _, r in ipairs(lay.regions) do drawRegion(r, lay == top and focus or nil, 1) end
+local function cleanText(s)
+  s = s:gsub("\239\184[\128-\143]", ""):gsub("\226\128\141", ""):gsub("\240\159\143[\187-\191]", "")
+  return s
+end
+local function drawText(it)
+  local x, base, w, key, sz, c, s, fl = it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9]
+  local f = font(key, sz)
+  lg.setFont(f)
+  local segs = segments(s)
+  local ef = rawFont("emo", sz)
+  local aw = 0
+  for _, sg in ipairs(segs) do
+    sg.w = sg.emoji and ef:getWidth(utf8.char(sg.base)) or f:getWidth(sg.t)
+    if sg.emoji and sg.w < sz * 0.5 then sg.w = sz end
+    aw = aw + sg.w
   end
-  if U.errText and U.errText ~= "" and U.showErr then
-    lg.setColor(0.5, 0.05, 0.1, 0.92); lg.rectangle("fill", 8, H - 70, W - 16, 62, 8, 8)
-    lg.setColor(1, 1, 1, 1); lg.setFont(Fonts.get(12, false)); lg.printf(U.errText:sub(1, 300), 14, H - 66, W - 28)
+  local k = (aw > 0 and w > 0 and abs(aw - w) > 0.5) and w / aw or 1
+  local y = base - f:getBaseline()
+  local italic = fl % 8 >= 4
+  local px = x
+  for _, sg in ipairs(segs) do
+    local sw = sg.w * k
+    if sg.emoji then
+      local e = min(sw, sz * 1.15)
+      lg.setColor(1, 1, 1, c[4] or 1)
+      lg.draw(EMO.img, EMO.quads[sg.emoji], px + (sw - e) / 2, base - e * 0.86, 0, e / EMO.cell, e / EMO.cell)
+    else
+      setC(c)
+      if italic then lg.print(sg.t, px, y, 0, k, 1, 0, 0, -0.18, 0) else lg.print(sg.t, px, floor(y + 0.5), 0, k, 1) end
+    end
+    px = px + sw
   end
+  setC(c)
+  if fl % 2 == 1 then lg.setLineWidth(max(1, sz / 14)); lg.line(x, base + sz * 0.12, x + w, base + sz * 0.12) end
+  if fl % 4 >= 2 then lg.setLineWidth(max(1, sz / 14)); lg.line(x, base - sz * 0.3, x + w, base - sz * 0.3) end
+end
+local function drawCtl(it)
+  local x, y, w, h, d, ph, key, sz, c, lh = it[2], it[3], it[4], it[5], it[6], it[7], it[8], it[9], it[10], it[11]
+  local f = font(key, sz)
+  lg.setFont(f)
+  if d.ty == "checkbox" or d.ty == "radio" then
+    lg.setColor(c[1], c[2], c[3], 0.9); lg.setLineWidth(1.5)
+    if d.ty == "radio" then lg.circle("line", x + w / 2, y + h / 2, min(w, h) / 2 - 1) else rrect("line", x + 1, y + 1, w - 2, h - 2, 3) end
+    if d.ck == 1 then lg.setColor(0.42, 0.36, 1, 1); if d.ty == "radio" then lg.circle("fill", x + w / 2, y + h / 2, min(w, h) / 2 - 3) else rrect("fill", x + 2, y + 2, w - 4, h - 4, 2); lg.setColor(1, 1, 1, 1); lg.setLineWidth(2); lg.line(x + w * 0.25, y + h * 0.5, x + w * 0.45, y + h * 0.7, x + w * 0.78, y + h * 0.3) end end
+    return
+  end
+  if d.ty == "range" then
+    local t = (d.max ~= d.min) and (d.val - d.min) / (d.max - d.min) or 0
+    lg.setColor(c[1], c[2], c[3], 0.3); rrect("fill", x, y + h / 2 - 2, w, 4, 2)
+    lg.setColor(0.42, 0.36, 1, 1); rrect("fill", x, y + h / 2 - 2, w * t, 4, 2); lg.circle("fill", x + w * t, y + h / 2, 7)
+    return
+  end
+  local s = d.v ~= "" and d.v or ph
+  if s == "" then return end
+  setC(c, d.v ~= "" and 1 or 0.5)
+  pushClip(x, y, w, h, 0)
+  if d.ty == "textarea" then lg.printf(cleanText(s), x, y, w) else lg.print(cleanText(s), x, floor(y + (h - f:getHeight()) / 2 + 0.5)) end
+  popClip()
+  if d.ty == "select" then setC(c, 0.7); local ax, ay = x + w - 8, y + h / 2; lg.polygon("fill", ax - 4, ay - 2, ax + 4, ay - 2, ax, ay + 3) end
+end
+local frameCanvas
+local function paintList()
+  if not view then return end
+  rasterBudget = 0.010
+  pendingRaster = false
+  clipStack = {}; stencilLevel = 0
+  lg.setScissor(); lg.setStencilTest()
+  local bg = view.bg or { 1, 1, 1, 1 }
+  lg.clear(bg[1], bg[2], bg[3], 1)
+  lg.origin()
+  local tstack = {}
+  for _, it in ipairs(view.d) do
+    local k = it[1]
+    if k == "r" then setC(it[7]); rrect("fill", it[2], it[3], it[4], it[5], it[6])
+    elseif k == "t" then drawText(it)
+    elseif k == "g" then
+      local m = gradMesh(it)
+      pushClip(it[2], it[3], it[4], it[5], it[6] ~= 0 and it[6] or nil)
+      lg.setColor(1, 1, 1, 1); lg.draw(m, it[2], it[3])
+      popClip()
+    elseif k == "b" then
+      local x, y, w, h, r, bw, bc = it[2], it[3], it[4], it[5], it[6], it[7], it[8]
+      if bw[1] == bw[2] and bw[2] == bw[3] and bw[3] == bw[4] and bw[1] > 0 then
+        local t = bw[1]; setC(bc[1]); lg.setLineWidth(t)
+        rrect("line", x + t / 2, y + t / 2, w - t, h - t, type(r) == "number" and max(0, r - t / 2) or r)
+      else
+        if bw[1] > 0 then setC(bc[1]); lg.rectangle("fill", x, y, w, bw[1]) end
+        if bw[3] > 0 then setC(bc[3]); lg.rectangle("fill", x, y + h - bw[3], w, bw[3]) end
+        if bw[4] > 0 then setC(bc[4]); lg.rectangle("fill", x, y, bw[4], h) end
+        if bw[2] > 0 then setC(bc[2]); lg.rectangle("fill", x + w - bw[2], y, bw[2], h) end
+      end
+    elseif k == "sh" then shadow(it)
+    elseif k == "s" then
+      local img = svgImage(it[6], it[4], it[5], it[7])
+      if img then local a = it[8] or 1; lg.setColor(a, a, a, a); lg.setBlendMode("alpha", "premultiplied"); lg.draw(img, it[2], it[3], 0, it[4] / img:getWidth(), it[5] / img:getHeight()); lg.setBlendMode("alpha") end
+    elseif k == "in" then drawCtl(it)
+    elseif k == "c" then pushClip(it[2], it[3], it[4], it[5], it[6] ~= 0 and it[6] or nil)
+    elseif k == "/c" then popClip()
+    elseif k == "sc" then
+      pushClip(it[3], it[4], it[5], it[6], it[9] ~= 0 and it[9] or nil)
+      local s = scrollOf(it[2])
+      lg.push(); lg.translate(-floor(s.x + 0.5), -floor(s.y + 0.5))
+      tstack[#tstack + 1] = "sc"
+    elseif k == "/sc" then lg.pop(); table.remove(tstack); popClip()
+    elseif k == "fx" then
+      lg.push(); lg.origin()
+      tstack[#tstack + 1] = { clipStack, stencilLevel }
+      clipStack = {}; applyScissor()
+    elseif k == "/fx" then
+      local st = table.remove(tstack)
+      lg.pop()
+      if type(st) == "table" then clipStack = st[1]; applyScissor() end
+    end
+  end
+  lg.setScissor(); lg.setStencilTest()
   evict()
 end
-
+function U.draw()
+  if not view then return end
+  if dirty or pendingRaster or not frameCanvas then
+    if not frameCanvas then frameCanvas = lg.newCanvas(W, H) end
+    lg.push("all")
+    lg.setCanvas({ frameCanvas, stencil = true })
+    paintList()
+    lg.setCanvas()
+    lg.pop()
+    dirty = false
+  end
+  lg.setColor(1, 1, 1, 1)
+  lg.setBlendMode("alpha", "premultiplied")
+  lg.draw(frameCanvas, 0, 0)
+  lg.setBlendMode("alpha")
+  -- anel de foco
+  local e = byNid[focus]
+  if e and visibleIn(e) then
+    local x, y, w, h = screenRect(e)
+    local t = love.timer.getTime()
+    local a = 0.75 + 0.25 * sin(t * 5)
+    lg.setLineWidth(3)
+    lg.setColor(1, 0.84, 0.29, a)
+    rrect("line", x - 2.5, y - 2.5, w + 5, h + 5, 10)
+    lg.setLineWidth(1)
+  end
+end
+function U.invalidate() dirty = true end
 return U

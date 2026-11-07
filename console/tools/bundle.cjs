@@ -15,7 +15,9 @@ function lists(){
 function build(ver){
   const L=lists(); const rd=f=>fs.readFileSync(path.join(src,f),'utf8');
   const css=L.css.map(rd).join('\n'), body=rd('body.html');
-  const dom=fs.readFileSync(path.join(__dirname,'..','game','dom.js'),'utf8');
+  // dom.js (navegador mínimo) + larguras das fontes + layout.js (motor de CSS)
+  const g=f=>fs.readFileSync(path.join(__dirname,'..',f),'utf8');
+  const dom=g('game/dom.js')+'\nglobalThis.__NL_FM='+g('fonts/metrics.json').trim()+';\n'+g('game/layout.js');
   const parts=[
     `window.NL_VER=${JSON.stringify(String(ver))};window.NL_CONSOLE=1;`,
     `__nl_css(${JSON.stringify(css)});`,
