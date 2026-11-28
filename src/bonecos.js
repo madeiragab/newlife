@@ -52,6 +52,8 @@ const NL_OPCOES_ROSTO={
     function clip(mark,shape){const id=uid+'c'+defs.length;defs.push('<clipPath id="'+id+'">'+shape+'</clipPath>');return '<g clip-path="url(#'+id+')">'+mark+'</g>';}
     const circ=(x,y,r,color,op=1)=>'<circle cx="'+x+'" cy="'+y+'" r="'+r+'" fill="'+color+'" opacity="'+op+'"/>';
     const pele=safe(c.pele,'#eab591'), ink=c.criatura==='vampiro'?mixHex(pele,'#e9e6ec',.5):pele, dress={...c.roupa}, accessories=(c.acess||[]).map(a=>typeof a==='string'?{k:a}:a).filter(Boolean);
+    // "listras" não tem molde próprio: é a camiseta com estampa listrada (sem isso a peça sumia e o corpo ficava nu)
+    for(const slot of ['sob','top','sobre']){const p=dress[slot];if(p&&typeof p==='object'&&p.tipo==='listras')dress[slot]={...p,tipo:'camiseta',padrao:p.padrao||'listras',cor2:p.cor2||(p.cor&&/^#f/i.test(p.cor)?'#2b4c7e':'#f6f1e7')};else if(p==='listras')dress[slot]={tipo:'camiseta',padrao:'listras',cor2:'#f6f1e7'};}
     const incorporados=new Set(['gravata','borboleta','cinto','suspensorio','lenco','dragonas','cintoFerramentas']);
     for(const item of accessories)if(incorporados.has(item.k)){
       dress[item.k]=item.k==='gravata'?{cor:item.cor||'#833f51'}:item.cor||({borboleta:'#2c2830',cinto:'#584538',lenco:'#a54f46',suspensorio:'#684739',dragonas:'#c7a155'}[item.k]||true);
@@ -142,21 +144,24 @@ const NL_OPCOES_ROSTO={
         arms.push('<path fill="black" d="M'+edge+' '+(n+4)+' L'+collar+' '+(n+4)+' L'+inner+' '+Math.min(d.chest,end)+' L'+inner+' '+end+' L'+edge+' '+end+' Z"/>');
       }
     }
-    function hideInterval(start,end){if(end>start) hides.push(box(-40,start,d.w+80,end-start));}
+    // Onde a roupa cobre, o corpo some para a pele não aparecer pelas bordas. Para nunca abrir um buraco
+    // quando o molde tem uma falha (quadril do macacão, entre as pernas), o mesmo trecho ganha um forro na cor da peça.
+    const forros=[];
+    function hideInterval(start,end,cor){if(end>start){hides.push(box(-40,start,d.w+80,end-start));forros.push([start,end,mixHex(safe(cor,'#8a8378'),'#1d1a20',.18)]);}}
     if(gown){
       const hem=d.waist+(400-d.waist)*Math.min(.98,Math.max(.31,((gown.comp||5.1)-3.1)/4.4));
-      hideInterval(d.chest+7,hem-4);
+      hideInterval(d.chest+7,hem-4,gown.cor);
     }
     for(const raw of [dress.sob,dress.top,dress.colete,dress.sobre]){
       if(!raw)continue; const top=wear(raw),k=top.tipo||'colete', b=NL_AJUSTES[key][k];
       if(!b)continue;
       // As aberturas intencionais preservam a pele ou a blusa usada por baixo.
       if(window.PECA[k]?.aberto&&!dress.sob)continue;
-      hideInterval(d.chest+8,b[1]+b[3]-5);
+      hideInterval(d.chest+8,b[1]+b[3]-5,top.cor);
     }
     if(bottom){const k=bottom.tipo;const b=NL_AJUSTES[key][k];
       const end=k==='saia'?d.waist+(400-d.waist)*Math.min(.98,Math.max(.31,((bottom.comp||5.1)-3.1)/4.4)):b?b[1]+b[3]:d.crotch;
-      hideInterval(d.waist+3,end-4);
+      hideInterval(d.waist+3,end-4,bottom.cor);
     }
     let body=full('pele',ink);
     if(hides.length||arms.length){
@@ -166,6 +171,7 @@ const NL_OPCOES_ROSTO={
     }
     const fitAnkle=mark=>shoeFit?clip(mark,'<path d="'+d.tornozelos[shoeType]+'"/>'):mark;
     layers.push(fitAnkle(body));
+    for(const [a,b,cor] of forros)layers.push(fitAnkle(clip(clip(full('pele',cor),'<path d="'+d.interior+'"/>'),box(-40,a,d.w+80,b-a))));
     if(!dress.top&&!dress.sob&&!gown&&!dress.sobre)layers.push(clip(full('forro',fase==='bebe'?'#97bbae':'#e4d8c6'),box(0,0,d.w,bottom?d.waist:400)));
     if(!bottom&&!gown&&dress.intima!==false&&!['macacao','trajeEspacial','manto','toga'].includes(dress.top?.tipo)&&(dress.top||dress.sob))layers.push(clip(full('forro','#76868b'),box(0,d.waist,d.w,400-d.waist)));
     if(dress.meiaCalca)layers.push(fitAnkle(clip('<g opacity=".53">'+full('pele',safe(dress.meiaCalca,'#302a32'))+'</g>',box(0,d.crotch+14,d.w,ankle-d.crotch-14))));

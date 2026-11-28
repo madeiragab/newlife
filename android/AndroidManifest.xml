@@ -6,6 +6,7 @@
         android:label="NewLife"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="true"
+        android:largeHeap="true"
         android:hardwareAccelerated="true"
         android:theme="@android:style/Theme.Material.NoActionBar">
         <activity
