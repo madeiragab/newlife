@@ -177,9 +177,9 @@ V.person=(o=>p=>{ const r=o(p); try{ if(r&&r.items&&r.items[0]&&r.items[0].html&
 V.me=(o=>function(){ const r=o.apply(this,arguments); try{ const m=S.me; if(r&&r.items&&r.items[0]&&r.items[0].html) r.items[0].html=r.items[0].html.replace(/<img class="face face3"[^>]*>/,`<span class="eu3">${figuraSVG(m,{cls:'fig3 grande',lobo:v3Lobo(m)})}</span>`); }catch(e){} return r; })(V.me);
 
 // ---------- tela inicial: um elenco de corpo inteiro ----------
-startHero=function(){ const gente=[{a:8,g:'F'},{a:24,g:'M'},{a:34,g:'F'},{a:17,g:'M'},{a:68,g:'F'}].map((x,i)=>({id:i*11+5,gender:x.g,age:x.a,bond:90,genes:randGenes(x.g)}));
-  const bolhas=[0,1,2,3,4,5,6,7,8].map(i=>`<i style="--i:${i}"></i>`).join('');
-  return `<div class="hero3"><div class="hero3-bolhas" aria-hidden="true">${bolhas}</div><div class="hero3-marca"><svg viewBox="0 0 100 100" aria-hidden="true">${marca3SVG()}</svg></div><div class="logo">New<em>Life</em></div><p class="tag">Cada vida, uma nova história.</p><div class="hero3-gente">${gente.map((p,i)=>`<span style="--i:${i}">${faceSVG(p,64)}</span>`).join('')}</div></div>`; };
+startHero=function(){
+  return '<div class="capa-vida"><div class="titulo-capa"><div class="logo">New<em>Life</em></div><p>Simulador de vida</p></div></div>';
+};
 showStart=(o=>function(t){ const r=o.apply(this,arguments); try{ const c=document.querySelector('#stCont .home-icon'); if(c&&S&&S.me) c.innerHTML=faceSVG(S.me,46); }catch(e){} return r; })(showStart);
 
 // ---------- montagem da tela ----------

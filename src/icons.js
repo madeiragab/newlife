@@ -34,4 +34,4 @@ const disIc=id=>/cancer|leucemia/.test(id)?'🎗️':/depress|ansied|insonia|alz
 const carIc=n=>{ for(const k in CAR_IC) if(n.startsWith(k)) return CAR_IC[k]; return '🚗'; };
 const houseIc=n=>{ let best='🏠'; for(const k in HOUSE_IC) if(n.startsWith(k)) best=HOUSE_IC[k]; return best; };
 const itemIc=n=>{ for(const k in ITEM_IC) if(n.startsWith(k)) return ITEM_IC[k]; return '🛍️'; };
-const assetIc=a=>a.k==='casa'?houseIc(a.n):a.k==='carro'?(a.cor&&typeof carSVG==='function'?carSVG(modelOf(a.model||a.n)||a.n,a.cor):carIc(a.n)):(a.ic||itemIc(a.n));
+const assetIc=a=>a.k==='casa'?houseIc(a.n):a.k==='carro'?(a.cor&&typeof carSVG==='function'?carSVG(modelOf(a.model||a.n)||a.n,a.cor):carIc(a.n)):(a.i4&&item4(a.i4)?.d()||a.ic||itemIc(a.n));

@@ -16,6 +16,16 @@
   <a href="https://github.com/madeiragab/newlife/releases/latest"><b>⬇ Baixar para Windows e Android</b></a>
 </p>
 
+## Edição local
+
+Abra [outra-vida.html](outra-vida.html) para jogar no navegador, inclusive offline. Para reconstruir o HTML a partir do código e das imagens, execute `.\build.ps1`.
+
+Em **Nova vida**, escolha nome, país e dificuldade. Com o Modo Deus desbloqueado, marque **Abrir o alterador de aparência ao nascer** para escolher também pele, olhos, cabelo, biotipo e altura adulta. Em uma vida em andamento, o provador permite experimentar roupas e acessórios antes de pagar.
+
+Em **Atividades → Tempo livre**, a partir dos quatro anos, escolha dois passatempos diferentes por ano. Um item da categoria correspondente aumenta o benefício. Em **Bens**, a loja reúne os itens por categoria e a concessionária informa entrada, parcelas e custo total.
+
+Os personagens em jogo são montados com o corpo, os cabelos, as roupas e os acessórios desenhados com o gerador de imagens do GPT. O editor de aparência permite combinar formatos de olhos, sobrancelhas, nariz e boca com pintas e sardas. As roupas usam moldes específicos para o corpo escolhido. No provador, abra **Acessórios → Usando agora** para retirar peças individuais ou tirar todas. Confirme em **Pronto** para salvar. Trocar um look mantém os acessórios pessoais. [Arte e prompts](src/arte/)
+
 <p align="center">
   <img src="docs/img/inicio.png" width="230" alt="Tela inicial">
   <img src="docs/img/vida.png" width="230" alt="Diário da vida">

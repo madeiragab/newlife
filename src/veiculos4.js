@@ -327,7 +327,7 @@ const VEIC4_FORMA={
  mini:{L:80,hood:16,ws:12,bk:4,yR:20,yB:33,yN:36,yD:29,yS:46,wr:7.6,doors:2,deck:2,cp:3},
  fusca:{L:90,yR:17,yS:46,wr:8,doors:2,round:1},
  kombi:{L:96,yR:11,yS:45,wr:8.2,doors:2},
- cyber:{L:118,yR:15,yS:43,wr:9.8,doors:4}
+ cyber:{L:118,yR:15,yB:32,yD:30,yS:43,wr:9.8,doors:4}
 };
 const VEIC4_COR={preto:'#1F2329',branco:'#EEF0F3',prata:'#B9BFC8',vermelho:'#C8302A',azul:'#2B63C4','azul-marinho':'#1F3458',verde:'#3E7A4C','verde-musgo':'#4F6B3A',amarelo:'#E9B728',cinza:'#6B717B','cinza-grafite':'#43484F',vinho:'#6E1D2E',laranja:'#E47A23',bege:'#CDB892',marrom:'#6A4630'};
 const v4Slug=s=>String(s).normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
@@ -611,10 +611,23 @@ const V4_FOTO={"Chevrolet Onix":{"dl":"M41.4 28.4V46.9M64.6 29.5V48.5M90.9 32.2V
 const esc4=t=>String(t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'})[c]);
 const v4FotoDe=r=>{ const k=r.marca+' '+r.modelo; return V4_FOTO[k]||(k==='Fiat Uno'&&/Mille/.test(r.versao)?V4_FOTO['Fiat Uno Mille']:null); };
 // desenho a partir do contorno da foto real: lataria em cor lisa, vidros separados pelas colunas, portas, faróis e rodas
-function v4LimpoSVG(F,c,w){ const u='vl'+(++V4_UID), esc=bxD(c,.45), cl=bxL(c,.35);
-  const roda=([x,y,r])=>`<circle cx="${x}" cy="${y}" r="${(r*1.12).toFixed(2)}" fill="#0C0E11"/><circle cx="${x}" cy="${y}" r="${r}" fill="#1C1F24"/><circle cx="${x}" cy="${y}" r="${(r*.86).toFixed(2)}" fill="none" stroke="#2C3036" stroke-width="${(r*.08).toFixed(2)}"/>`+
-    `<circle cx="${x}" cy="${y}" r="${(r*.6).toFixed(2)}" fill="url(#${u}_a)"/>`+[0,72,144,216,288].map(a=>`<path d="M${x} ${y}L${(x+Math.cos((a-90)*Math.PI/180)*r*.56).toFixed(2)} ${(y+Math.sin((a-90)*Math.PI/180)*r*.56).toFixed(2)}" stroke="#5D646D" stroke-width="${(r*.17).toFixed(2)}" stroke-linecap="round"/>`).join('')+
-    `<circle cx="${x}" cy="${y}" r="${(r*.15).toFixed(2)}" fill="#8A929C"/>`;
+// Acabamento de oficina, com aro distinto por época e categoria.
+function v4Roda(x,y,r,estilo){
+  const classica=estilo==='classico', raios=estilo==='esporte'?8:5;
+  const spoke=Array.from({length:raios},(_,i)=>
+    `<path transform="rotate(${i*360/raios})" d="M-.09 -.15L-.17 -.58L.04 -.66L.13 -.18Z" fill="#d9e1d9"/>`).join('');
+  return `<g transform="translate(${x} ${y}) scale(${r})">
+    <circle r="1.02" fill="#172326"/><circle r=".85" fill="none" stroke="#455251" stroke-width=".06"/>
+    <circle r=".68" fill="#657775"/><circle r=".55" fill="#273537"/>
+    ${classica?'<circle r=".56" fill="#e3ddca"/><circle r=".35" fill="#889a96"/>':spoke}
+    <circle r=".18" fill="#cdd5cb"/><circle r=".085" fill="#465b59"/></g>`;
+}
+function v4EstiloRoda(r){ return r.classico||r.ano<1990?'classico':r.cat==='Esportivos'||/GTI|Sport|AMG|GTS/.test(r.versao)?'esporte':'rua'; }
+function v4Reflexo(clip){
+  return `<g clip-path="url(#${clip})" pointer-events="none"><path d="M-6 44Q48 33 136 32L131 36Q52 37 -6 47Z" fill="#ffedc9" opacity=".33"/><path d="M0 52L134 42V61H0Z" fill="#173638" opacity=".19"/></g>`;
+}
+function v4LimpoSVG(F,c,w,r){ const u='vl'+(++V4_UID), esc=bxD(c,.45), cl=bxL(c,.35);
+  const roda=([x,y,raio])=>v4Roda(x,y,raio,v4EstiloRoda(r));
   return `<svg class="car4" viewBox="0 6 128 56" width="${w}" height="${Math.round(w*56/128)}" aria-hidden="true"><defs>`+
     `<linearGradient id="${u}_p" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${cl}"/><stop offset=".45" stop-color="${c}"/><stop offset="1" stop-color="${esc}"/></linearGradient>`+
     `<linearGradient id="${u}_v" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#5E7487"/><stop offset=".5" stop-color="#26313D"/><stop offset="1" stop-color="#151B22"/></linearGradient>`+
@@ -623,12 +636,12 @@ function v4LimpoSVG(F,c,w){ const u='vl'+(++V4_UID), esc=bxD(c,.45), cl=bxL(c,.3
     `<linearGradient id="${u}_h" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#FFFFFF"/><stop offset=".55" stop-color="#DCE3EA"/><stop offset="1" stop-color="#8E99A5"/></linearGradient>`+`<linearGradient id="${u}_t" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#F0533F"/><stop offset=".5" stop-color="#C3241A"/><stop offset="1" stop-color="#7A120C"/></linearGradient>`+`<clipPath id="${u}_c"><path d="${F.b}"/></clipPath></defs>`+
     `<ellipse cx="64" cy="55.6" rx="${(F.x1-F.x0)*.54}" ry="3" fill="url(#${u}_s)"/>`+
     `<path d="${F.b}" fill="url(#${u}_p)" stroke="${esc}" stroke-width=".6" stroke-linejoin="round"/>`+
-    `<g clip-path="url(#${u}_c)">`+
+    `${v4Reflexo(u+'_c')}<g clip-path="url(#${u}_c)">`+
     `<path d="${F.dl||''}" stroke="${esc}" stroke-width=".7" fill="none"/>`+`<path d="${F.hl}" fill="url(#${u}_h)" stroke="#3A4048" stroke-width=".45" stroke-linejoin="round"/>${F.fm?`<path d="${F.fm}" fill="url(#${u}_h)" stroke="#2A2F36" stroke-width=".45"/>`:''}<path d="${F.tl}" fill="url(#${u}_t)" stroke="#4A0E0A" stroke-width=".45" stroke-linejoin="round"/></g>`+
     `<path d="${F.v}" fill="url(#${u}_v)" stroke="#11161C" stroke-width=".5" stroke-linejoin="round"/>`+
     F.r.map(roda).join('')+'</svg>'; }
 function v4FotoSVG(r,cor,w){ const F=v4FotoDe(r); if(!F) return '';
-  const c=VEIC4_COR[cor]||(/^#/.test(cor||'')?cor:VEIC4_COR[Object.keys(VEIC4_COR)[hashS(r.id)%8]]); return v4LimpoSVG(F,c,w); }
+  const c=VEIC4_COR[cor]||(/^#/.test(cor||'')?cor:VEIC4_COR[Object.keys(VEIC4_COR)[hashS(r.id)%8]]); return v4LimpoSVG(F,c,w,r); }
 function car4SVG(r,cor,w=56){ r=typeof r==='string'?VEIC4[r]:r; if(!r) return ''; const FT=v4FotoSVG(r,cor,w); if(FT) return FT;
   const F=VEIC4_FORMA[r.forma]||VEIC4_FORMA.hatch, MD=(!r.classico&&V4_MOD[r.marca+' '+r.modelo])||null, P=Object.assign({},F,r.o||{},MD||{}), uid='v4'+(++V4_UID), DS=null; if(MD&&MD.roof==null) P.roof=null;
   const c=VEIC4_COR[cor]||(/^#/.test(cor||'')?cor:VEIC4_COR[Object.keys(VEIC4_COR)[hashS(r.id)%8]]);
@@ -696,26 +709,17 @@ function car4SVG(r,cor,w=56){ r=typeof r==='string'?VEIC4[r]:r; if(!r) return ''
   if(r.modelo==='Defender') det+=`<path d="M${P.xF-P.hood-P.ws-6} ${P.yR+.6}h4M${P.xF-P.hood-P.ws-14} ${P.yR+.6}h4" stroke="#5E7389" stroke-width="1.2"/>`;
   if(/^(Tesla|Lucid|Porsche|Kia|Hyundai)$/.test(r.marca)&&r.cat==='Elétricos') det+=`<path d="M${P.xT} ${P.yD+2.2}h5" stroke="#D33A2C" stroke-width="1.2"/>`;
   const saia=DS?'':`<path d="M${P.xT+2} ${P.yS-1.2}H${P.xF-2}" stroke="${cromo?'#D9DEE4':bxD(c,.6)}" stroke-width="${cromo?1.4:1.8}" opacity=".9"/>`;
-  const aro=r.cat==='Esportivos'||r.cat==='Luxo e executivos'||r.cat==='Elétricos'?5:cromo?0:(P.bed||r.forma==='box'?6:5);
   const caixa=x=>`<path d="M${x-P.wr-1.6} ${P.yS}A${P.wr+1.6} ${P.wr+1.6} 0 0 1 ${x+P.wr+1.6} ${P.yS}Z" fill="#121417"/>`;
-  const roda=x=>{ let s=`<circle cx="${x}" cy="${wc}" r="${P.wr}" fill="#1B1E23"/><circle cx="${x}" cy="${wc}" r="${P.wr*.66}" fill="url(#${uid}_a)" stroke="#5B616A" stroke-width=".5"/>`;
-    if(P.rim==='calota'&&!cromo){ s+=`<circle cx="${x}" cy="${wc}" r="${P.wr*.7}" fill="#C9CED5" stroke="#8A919B" stroke-width=".5"/><circle cx="${x}" cy="${wc}" r="${P.wr*.5}" fill="none" stroke="#9AA1AB" stroke-width=".5"/>`;
-      for(let i=0;i<8;i++){ const a=i/8*Math.PI*2; s+=`<circle cx="${x+Math.cos(a)*P.wr*.6}" cy="${wc+Math.sin(a)*P.wr*.6}" r="${P.wr*.07}" fill="#4A4F57"/>`; } s+=`<circle cx="${x}" cy="${wc}" r="${P.wr*.16}" fill="#E8EBEF" stroke="#8A919B" stroke-width=".4"/>`; }
-    else if(cromo) s+=`<circle cx="${x}" cy="${wc}" r="${P.wr*.8}" fill="none" stroke="#EDEFF2" stroke-width="1.1"/><circle cx="${x}" cy="${wc}" r="${P.wr*.34}" fill="#EDEFF2" stroke="#9AA1AB" stroke-width=".5"/>`;
-    else { for(let i=0;i<aro;i++){ const a=i/aro*Math.PI*2+.3; s+=`<path d="M${x+Math.cos(a)*P.wr*.18} ${wc+Math.sin(a)*P.wr*.18}L${x+Math.cos(a)*P.wr*.62} ${wc+Math.sin(a)*P.wr*.62}" stroke="#7E858F" stroke-width="${P.wr*.17}" stroke-linecap="round"/>`; }
-      if(r.cat==='Esportivos') s+=`<path d="M${x-P.wr*.5} ${wc-P.wr*.3}a${P.wr*.58} ${P.wr*.58} 0 0 1 ${P.wr*.4} -${P.wr*.28}" stroke="#D33A2C" stroke-width="1.6" fill="none"/>`;
-      s+=`<circle cx="${x}" cy="${wc}" r="${P.wr*.17}" fill="#C9CED5" stroke="#6B717B" stroke-width=".4"/>`; }
-    return s+`<path d="M${x-P.wr*.7} ${wc-P.wr*.55}a${P.wr*.9} ${P.wr*.9} 0 0 1 ${P.wr*.9} -${P.wr*.35}" stroke="#fff" stroke-width=".7" opacity=".22" fill="none"/>`; };
+  const roda=x=>v4Roda(x,wc,P.wr,v4EstiloRoda(r));
   const pneuStep=P.spare?`<circle cx="${P.xT-2.6}" cy="${(P.yR+P.yS)/2+2}" r="${P.wr*.72}" fill="#1B1E23"/><circle cx="${P.xT-2.6}" cy="${(P.yR+P.yS)/2+2}" r="${P.wr*.38}" fill="${c}"/>`:'';
   const defs=`<defs><linearGradient id="${uid}_c" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${bxL(c,.38)}"/><stop offset=".42" stop-color="${c}"/><stop offset=".7" stop-color="${bxD(c,.12)}"/><stop offset="1" stop-color="${bxD(c,.38)}"/></linearGradient>`+
     `<linearGradient id="${uid}_v" x1="0" y1="0" x2=".4" y2="1"><stop offset="0" stop-color="#5E7389"/><stop offset=".5" stop-color="${vid}"/><stop offset="1" stop-color="#151C24"/></linearGradient>`+
     `<radialGradient id="${uid}_a" cx=".38" cy=".35" r=".7"><stop offset="0" stop-color="#F1F3F6"/><stop offset=".6" stop-color="#AEB4BD"/><stop offset="1" stop-color="#6E747D"/></radialGradient>`+
     `<radialGradient id="${uid}_s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".34"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient>`+
-    `<linearGradient id="${uid}_b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient></defs>`;
+    `<linearGradient id="${uid}_b" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".5"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></linearGradient><clipPath id="${uid}_lat"><path d="${corpo}"/></clipPath></defs>`;
   const brilho=`<path d="M${P.xT+5} ${(r.forma==='fusca'||r.forma==='kombi'?P.yR+12:P.yB+.6)}Q64 ${(r.forma==='fusca'||r.forma==='kombi'?P.yR+10:P.yB-1)} ${P.xF-6} ${(r.forma==='fusca'||r.forma==='kombi'?P.yR+12:P.yB+.4)}" stroke="url(#${uid}_b)" stroke-width="1.6" fill="none" opacity=".7"/>`;
-  const h=Math.round(w*.5);
   return `<svg class="car4" viewBox="0 6 128 56" width="${w}" height="${Math.round(w*56/128)}" aria-hidden="true">${defs}<ellipse cx="64" cy="${yG+.6}" rx="${P.L*.56}" ry="3.6" fill="url(#${uid}_s)"/>${pneuStep}${caixa(P.wbX)}${caixa(P.wfX)}`+
-    `<path d="${corpo}" fill="url(#${uid}_c)" stroke="${esc}" stroke-width=".9" stroke-linejoin="round"/>${det}${saia}${brilho}${roda(P.wbX)}${roda(P.wfX)}</svg>`; }
+    `<path d="${corpo}" fill="url(#${uid}_c)" stroke="${esc}" stroke-width=".9" stroke-linejoin="round"/>${v4Reflexo(uid+'_lat')}${det}${saia}${brilho}${roda(P.wbX)}${roda(P.wfX)}</svg>`; }
 
 // ---------- mercado: preço e disponibilidade conforme o país ----------
 const v4Relogio=()=>Math.min(S.year,2025);
@@ -737,19 +741,25 @@ function v4Oferta(r,usado){ const m=S.me, f=v4Rng(hashS(r.id+'|'+S.year+'|'+(m.i
 function v4Disponiveis(pais){ const rel=v4Relogio(); return VEICULOS4.filter(r=>r.ano<=rel&&(r.classico||rel-r.ano<=15)&&v4Vende(r,pais)); }
 function v4Estoque(){ const m=S.me; if(!m.yr.cars4){ const pais=m.country, d=v4Disponiveis(pais), fora=VEICULOS4.filter(r=>r.ano<=v4Relogio()&&!v4Vende(r,pais)&&!r.classico);
     m.yr.cars4=R.shuffle(d).slice(0,14).concat(R.chance(.5)&&fora.length?[R.pick(fora)]:[]).map(r=>v4Oferta(r)).sort((a,b)=>a.v-b.v); } return m.yr.cars4; }
+function v4Financiamento(preco){
+  const entrada=Math.round(preco*.2), saldo=Math.round((preco-entrada)*1.3);
+  const parcela=Math.max(1500,Math.ceil(saldo/5));
+  return {entrada,saldo,parcela,anos:Math.ceil(saldo/parcela),total:entrada+saldo};
+}
 function v4Comprar(o,fin){ const m=S.me; if(m.age<18) return 'Preciso ter 18 anos para comprar um carro.';
-  if(fin){ const ent=Math.round(o.v*.2); if(!canPay(ent)) return `Preciso de ${fmt(ent)} de entrada.`; if(!m.job&&!m.office&&!m.ret) return 'O banco não financia carro para quem não tem renda.'; m.money-=ent; const bal=Math.round((o.v-ent)*1.3); m.loans.push({n:`Financiamento · ${o.n}`,bal,pay:Math.max(1500,Math.round(bal/5))}); }
+  if(fin){ const f=v4Financiamento(o.v), ent=f.entrada; if(!canPay(ent)) return `Preciso de ${fmt(ent)} de entrada.`; if(!m.job&&!m.office&&!m.ret) return 'O banco não financia carro para quem não tem renda.'; m.money-=ent; const bal=f.saldo; m.loans.push({n:`Financiamento · ${o.n}`,bal,pay:f.parcela}); }
   else { if(!canPay(o.v)) return 'Não tenho dinheiro suficiente.'; m.money-=o.v; }
   m.assets.push({id:newId(),k:'carro',n:o.n,value:o.v,cond:o.cond,buy:o.v,classic:o.classic,cor:o.cor,model:o.v4,v4:o.v4,manut:o.manut}); st('happy',8);
   if(m.yr.cars4) m.yr.cars4=m.yr.cars4.filter(x=>x!==o);
-  return `Comprei um ${o.n} ${o.cor}${fin?' financiado em 5 anos':''}.${o.imp?' Veio importado: as peças vão sair caras.':''}`; }
-function v4Pinta(k){ const o=window.V4_OF; if(!o) return; o.cor=k; const el=document.getElementById('v4Fig'); if(el) el.innerHTML=car4SVG(o.v4,k,220); document.querySelectorAll('.v4cores button').forEach(b=>b.style.borderColor=b.title===k?'#2A2238':'rgba(0,0,0,.15)'); const n=document.getElementById('v4CorNome'); if(n) n.textContent='Cor: '+k; }
+  return `Comprei um ${o.n} ${o.cor}${fin?' financiado':''}.${o.imp?' Veio importado: as peças vão sair caras.':''}`; }
+function v4Pinta(k){ const o=window.V4_OF; if(!o) return; o.cor=k; const el=document.getElementById('v4Fig'); if(el) el.innerHTML=car4SVG(o.v4,k,220); document.querySelectorAll('.v4cores button').forEach(b=>{b.style.borderColor=b.title===k?'#2A2238':'rgba(0,0,0,.15)';b.setAttribute('aria-pressed',String(b.title===k));}); const n=document.getElementById('v4CorNome'); if(n) n.textContent='Cor: '+k; }
 function v4Ficha(o){ const r=VEIC4[o.v4], m=S.me, pais=m.country;
   const x=[`${r.marca} · ${r.modelo} · ${r.versao} · ${r.ano}`,`Categoria: ${r.cat}`,...(o.cond===100&&!o.classic?[]:[`Cor: ${o.cor}`]),`Conservação: ${o.cond}%`,`Preço: ${fmt(o.v)}`,
     v4Local(r,pais)?'Fabricado aqui: peças baratas.':o.imp?'Não é vendido oficialmente aqui: importação independente.':'Importado: manutenção mais cara.',r.forma==='ev'||r.forma==='evsuv'||r.cat==='Elétricos'?'Elétrico: quase não gasta com combustível.':''].filter(Boolean).join('\n');
+  const f=v4Financiamento(o.v);
   window.V4_OF=o; const zero=o.cond===100&&!o.classic;
-  const cores=zero?`<div class="v4cores" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:2px 0 4px">${Object.entries(VEIC4_COR).map(([k,h])=>`<button title="${k}" onclick="v4Pinta('${k}')" style="width:22px;height:22px;border-radius:50%;border:2px solid ${k===o.cor?'#2A2238':'rgba(0,0,0,.15)'};background:${h};padding:0"></button>`).join('')}</div>`:'';
-  modal({top:`<div class="mkcar" style="padding-bottom:22px"><div id="v4Fig">${car4SVG(r,o.cor,220)}</div>${cores}${(v4FotoDe(r)||{}).cr?`<div style="font:9px sans-serif;color:#888;text-align:center;margin-top:2px">Desenho baseado em foto · ${esc4(v4FotoDe(r).cr)}</div>`:''}${zero?`<div id="v4CorNome" style="font:600 12px sans-serif;color:#333;text-align:center">Cor: ${o.cor}</div>`:''}</div>`,t:o.n,x,ch:[{l:`Comprar à vista (${fmt(o.v)})`,fn:()=>MQ.unshift({t:'Concessionária',x:v4Comprar(o,false)})},{l:'Financiar (20% de entrada)',fn:()=>MQ.unshift({t:'Concessionária',x:v4Comprar(o,true)})},{l:'Voltar',cls:'alt'}]}); }
+  const cores=zero?`<div class="v4cores" style="display:flex;flex-wrap:wrap;gap:6px;justify-content:center;margin:2px 0 4px">${Object.entries(VEIC4_COR).map(([k,h])=>`<button title="${k}" aria-label="${k}" aria-pressed="${k===o.cor}" onclick="v4Pinta('${k}')" style="width:22px;height:22px;border-radius:50%;border:2px solid ${k===o.cor?'#2A2238':'rgba(0,0,0,.15)'};background:${h};padding:0"></button>`).join('')}</div>`:'';
+  modal({top:`<div class="mkcar" style="padding-bottom:22px"><div id="v4Fig">${car4SVG(r,o.cor,220)}</div>${cores}${(v4FotoDe(r)||{}).cr?`<div style="font:9px sans-serif;color:#888;text-align:center;margin-top:2px">Desenho baseado em foto · ${esc4(v4FotoDe(r).cr)}</div>`:''}${zero?`<div id="v4CorNome" style="font:600 12px sans-serif;color:#333;text-align:center">Cor: ${o.cor}</div>`:''}</div>`,t:o.n,x:x+`\n\nFinanciamento: entrada de ${fmt(f.entrada)}, até ${f.anos} pagamentos anuais de até ${fmt(f.parcela)}. Total: ${fmt(f.total)}.`,ch:[{l:`Comprar à vista (${fmt(o.v)})`,fn:()=>MQ.unshift({t:'Concessionária',x:v4Comprar(o,false)})},{l:'Financiar (20% de entrada)',fn:()=>MQ.unshift({t:'Concessionária',x:v4Comprar(o,true)})},{l:'Voltar',cls:'alt'}]}); }
 const v4Item=o=>({ic:car4SVG(o.v4,o.cor),l:o.n,s:`${o.cor} · conservação ${o.cond}%${o.classic?' · clássico':''}${o.imp?' · importação':''}`,r:fmt(o.v),on:()=>v4Ficha(o)});
 // mais vendidos de cada país (modelos do catálogo)
 const VEIC4_TOP={BR:'Strada,Polo,Onix,HB20,Tracker,T-Cross,Argo,Creta,Corolla Cross,Mobi,Hilux,Kicks',AR:'Hilux,Ranger,Cronos,208,Amarok,Yaris,Sandero,Toro,Polo,2008,Tracker,Corolla Cross',

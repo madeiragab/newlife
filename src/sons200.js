@@ -361,6 +361,17 @@ const NL_TRILHAS={
  fantasia:{L:4.6,prog:[[50,57,62,66],[47,54,59,62],[43,50,55,59],[45,52,57,61]],esc:[74,76,78,81,83,86],mel:{w:'triangle',v:.03,n:5,st:.55},pad:{w:'triangle',v:.03},baixo:{w:'sine',v:.05,pat:'x...x...'},bat:null,nome:'Reino distante'},
  marte:{L:6,prog:[[45,52,59,64],[47,54,61,66],[43,50,57,62],[45,52,59,64]],esc:[76,79,81,83,88],mel:{w:'sine',v:.025,n:3,st:1.6,vib:5},pad:{w:'sawtooth',v:.012},bat:null,nome:'Poeira vermelha'},
 };
+// Frases compostas em colcheias, com pausas e resposta entre compassos.
+Object.assign(NL_TRILHAS.bebe,{nome:'Luz na janela',L:4.8,frase:[
+ [[0,76,2],[3,79,1],[5,76,2]],[[0,72,3],[5,69,2]],[[1,72,2],[4,77,2]],[[0,74,3],[5,71,2]]
+]});
+Object.assign(NL_TRILHAS.jovem,{nome:'Calçada de sábado',L:3.6,frase:[
+ [[0,74,1],[2,77,1],[3.5,81,2],[7,79,1]],[[0,76,2],[3,74,1],[5,71,2]],
+ [[.5,72,1],[2,76,2],[5.5,79,1.5]],[[0,77,2],[3,74,1],[6,71,1.5]]
+]});
+Object.assign(NL_TRILHAS.adulto,{nome:'Fim de tarde',L:4.4,frase:[
+ [[1,71,2],[4,76,2],[7,74,1]],[[0,72,2],[3,69,3]],[[1,69,2],[4,72,1.5],[6,76,1]],[[0,74,3],[5,71,2]]
+]});
 function nlTrilhaAtual(){ const m=S&&S.me; if(!m||!m.alive) return 'adulto';
   if(S.scen) return {zumbi:'zumbi',ilha:'ilha',isekai:'fantasia',marte:'marte',heroi:'heroi'}[S.scen.id]||'fantasia';
   if(m.prison) return 'prisao';
@@ -381,7 +392,13 @@ function nlMusicaCompasso(){ const c=SND.ctx; if(!c||!musOn()){ SND.timer=null; 
   ch.forEach((n,i)=>sTone(N(n),t+i*.04,L+.4,{type:T.pad.w,vol:T.pad.v*(i?1:1.3),dest:d,attack:Math.min(1.4,L*.25),release:L+.4}));
   if(T.baixo){ const st=L/T.baixo.pat.length; [...T.baixo.pat].forEach((x,i)=>{ if(x==='x') sTone(N(ch[0]-12),t+i*st,st*1.8,{type:T.baixo.w,vol:T.baixo.v,dest:d,attack:.01,release:st*1.8}); }); }
   if(T.bat){ const p=T.bat.pat, st=L/p.length, v=T.bat.v; [...p].forEach((x,i)=>{ const tt=t+i*st; if(x==='k') sTone(120,tt,.18,{vol:.16*v,slide:45,dest:d}); else if(x==='s'){ sNoiseD(tt,.1,1900,.6,.07*v,d); } else if(x==='h') sNoiseD(tt,.03,9000,1,.03*v,d,'highpass'); else if(x==='t') sTone(170,tt,.18,{vol:.12*v,slide:90,dest:d}); }); }
-  const M=T.mel; for(let k=0;k<M.n;k++) if(Math.random()<.7){ const tt=t+.2+k*M.st+Math.random()*.08; sTone(N(R.pick(T.esc)),tt,M.st*1.6,{type:M.w,vol:M.v,dest:d,attack:.015,release:M.st*1.6}); }
+  const M=T.mel;
+  if(T.frase){
+    const compasso=T.frase[(SND.step-1)%T.frase.length], pulso=L/8;
+    compasso.forEach(([inicio,nota,dur])=>sTone(N(nota),t+inicio*pulso,pulso*dur,{type:M.w,vol:M.v,dest:d,attack:.012,release:pulso*dur}));
+  } else {
+    for(let k=0;k<M.n;k++) if(Math.random()<.7){ const tt=t+.2+k*M.st+Math.random()*.08; sTone(N(R.pick(T.esc)),tt,M.st*1.6,{type:M.w,vol:M.v,dest:d,attack:.015,release:M.st*1.6}); }
+  }
   SND.timer=setTimeout(nlMusicaCompasso,L*1000); }
 function sNoiseD(t0,dur,freq,q,vol,dest,type='bandpass'){ const c=SND.ctx, b=c.createBuffer(1,Math.ceil(c.sampleRate*dur),c.sampleRate), dd=b.getChannelData(0); for(let i=0;i<dd.length;i++) dd[i]=Math.random()*2-1;
   const s=c.createBufferSource(); s.buffer=b; const f=c.createBiquadFilter(); f.type=type; f.frequency.value=freq; f.Q.value=q; const g=c.createGain(); g.gain.setValueAtTime(vol,t0); g.gain.exponentialRampToValueAtTime(.0001,t0+dur); s.connect(f); f.connect(g); g.connect(dest); s.start(t0); s.stop(t0+dur+.02); }

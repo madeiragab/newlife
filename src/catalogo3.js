@@ -35,12 +35,14 @@ const ESTILOS=[
  {n:'Pijama',f:(r,F)=>{const c=pk(r,P.pastel.concat(['#1B263B','#9B2335'])), p=pk(r,['listras','bolinhas','estrelas','quadriculado','coracoes','liso']); return {top:{tipo:'pijama',cor:c,padrao:p,cor2:'#FFFFFF'},baixo:{tipo:F&&r()<.4?'short':'calca',cor:c,padrao:p,cor2:'#FFFFFF'},sapato:{tipo:'chinelo',cor:pk(r,P.pastel)}}; }},
 ];
 function cla2(c){ const h=c.replace('#',''); const v=[0,2,4].map(i=>Math.min(255,parseInt(h.slice(i,i+2),16)+60)); return '#'+v.map(x=>x.toString(16).padStart(2,'0')).join(''); }
+const DETALHES_REMOVIVEIS=['gravata','borboleta','cinto','suspensorio','lenco','dragonas','cintoFerramentas','capa','luvas'];
 function gera(sexo,n=200){ const F=sexo==='F', out=[], cont={}; const r=rng(F?777:4242);
  for(let i=0;out.length<n;i++){ const e=ESTILOS[i%ESTILOS.length]; const o=e.f(r,F); if(!o) continue;
-  const roupa=Object.assign({},o); const acess=(roupa.acess||[]).slice(); delete roupa.acess;
-  const extra={}; for(const k of ['corChapeu','corCachecol','padraoCachecol','batom','maquiagem','cabeloX']) if(roupa[k]!==undefined){ if(roupa[k]!=null) extra[k]=roupa[k]; delete roupa[k]; }
-  for(const k of Object.keys(roupa)) if(roupa[k]==null) delete roupa[k];
-  cont[e.n]=(cont[e.n]||0)+1; out.push(Object.assign({id:`${F?'f':'m'}${out.length+1}`,nome:`${e.n} ${cont[e.n]}`,estilo:e.n,roupa,acess},extra)); }
+  const roupa=Object.assign({},o);
+  for(const k of [...DETALHES_REMOVIVEIS,'acess','corChapeu','corCachecol','padraoCachecol','batom','maquiagem','cabeloX'])delete roupa[k];
+  for(const k of Object.keys(roupa))if(roupa[k]==null)delete roupa[k];
+  cont[e.n]=(cont[e.n]||0)+1;out.push({id:`${F?'f':'m'}${out.length+1}`,nome:`${e.n} ${cont[e.n]}`,estilo:e.n,roupa,acess:[]}); }
+
  return out; }
 window.ROUPAS={M:gera('M'),F:gera('F'),estilos:ESTILOS.map(e=>e.n)};
 
@@ -164,7 +166,7 @@ add('flor','Flor no cabelo','cabelo',sel('rosa','vermelho','branco','amarelo','l
 add('piranha','Piranha','cabelo',sel('marrom','preto','rosa','lilás')); add('scrunchie','Scrunchie','cabelo',sel('lilás','preto','rosa','vermelho','bege'));
 add('grampos','Grampos','cabelo',sel('preto','ouro','rosa')); add('faixaCabelo','Faixa de cabelo','cabelo',sel('branco','preto','vermelho','rosa','azul'));
 add('bandana','Bandana','cabelo',sel('vermelho','azul','preto','verde')); add('coroaFlores','Coroa de flores','cabelo',{colorida:null,rosa:'#FFAFCC'});
-add('oculosCabeca','Óculos na cabeça','cabelo',{preto:null,marrom:'rgba(90,58,34,.85)'});
+add('oculosCabeca','Óculos na cabeça','cabelo',{preto:null,marrom:'#5A3A22'});
 // óculos
 add('oculos','Óculos','óculos',{preto:'#2B2B30',tartaruga:'#7F5539',vermelho:'#9B2335',azul:'#1B4E9B'}); add('oculosRedondo','Óculos redondo','óculos',sel('preto','ouro','marrom'));
 add('oculosGatinho','Óculos gatinho','óculos',sel('vinho','preto','rosa')); add('oculosAviador','Óculos aviador','óculos',{ouro:null,prata:'#C9CED6'});
@@ -191,9 +193,25 @@ add('celular','Celular','objeto',sel('preto','branco','rosa')); add('guardaChuva
 add('fones','Fones','objeto',sel('preto','branco','rosa','vermelho')); add('headset','Headset','objeto',sel('preto','cinza'));
 // costas
 add('capa','Capa','costas',sel('vermelho','preto','azul','roxo')); add('veu','Véu','costas'); add('capuz','Capuz','costas',sel('roxo','preto','vermelho'));
+for(const [k,n,cat] of [
+ ['gravata','Gravata','pescoço'],['borboleta','Gravata-borboleta','pescoço'],['lenco','Lenço','pescoço'],
+ ['cinto','Cinto','cintura'],['cintoFerramentas','Cinto de ferramentas','cintura'],['suspensorio','Suspensório','cintura'],
+ ['dragonas','Dragonas','uniforme'],['medalhas','Medalhas','uniforme'],['faixaPresidencial','Faixa presidencial','uniforme']
+])add(k,n,cat);
+for(const o of GLASSES.filter(o=>['espelhado','lennon','esportivo','gatinhoSol','coracao','monoculo'].includes(o.id)))add('otica_'+o.id,o.n,'óculos');
 window.ACESSORIOS=AL;
 window.UNIFORMES=U; window.UNIFORME_NOMES=NOMES;
 // monta o personagem com o uniforme da profissão
-window.vestirUniforme=(c,id)=>{ const u=U[id]; if(!u) return c; const r=u(c.sexo==='F'); const o=Object.assign({},c,{roupa:r.roupa,acess:(r.acess||[]).concat((c.acess||[]).filter(k=>!(window.CHAPEUS||[]).includes(typeof k==='string'?k:k.k)))}); for(const k of ['corChapeu','corMochila','corBolsa','corCapuz']) if(r[k]) o[k]=r[k]; if(r.cabelo) o.cabelo=r.cabelo; return o; };
-window.vestirRoupa=(c,item)=>{ const o=Object.assign({},c,{roupa:item.roupa,acess:item.acess.slice()}); for(const k of ['corChapeu','corCachecol','padraoCachecol','batom','maquiagem']) if(item[k]) o[k]=item[k]; return o; };
+window.vestirUniforme=(c,id)=>{
+ const u=U[id];if(!u)return c;
+ const modelo=u(c.sexo==='F'), roupa=Object.assign({},modelo.roupa), acess=(modelo.acess||[]).map(raw=>{
+   if(typeof raw!=='string')return raw;
+   const cat=AL.find(a=>a.item.k===raw)?.cat;
+   const cor=cat==='chapéu'?modelo.corChapeu:raw==='mochila'?modelo.corMochila:raw==='capuz'?modelo.corCapuz:raw==='bolsa'?modelo.corBolsa:null;
+   return cor?{k:raw,cor}:raw;
+ });
+ for(const k of DETALHES_REMOVIVEIS){const v=roupa[k];if(v)acess.push({k,cor:typeof v==='string'?v:v.cor});delete roupa[k];}
+ return Object.assign({},c,{roupa,acess:acess.concat(c.acess||[])});
+};
+window.vestirRoupa=(c,item)=>Object.assign({},c,{roupa:item.roupa,acess:[...(c.acess||[])]});
 })();

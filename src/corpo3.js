@@ -11,12 +11,22 @@ const f=n=>Math.round(n*10)/10;
 const lerpTab=(tab,x)=>{for(let i=1;i<tab.length;i++)if(x<=tab[i][0]){const[a,va]=tab[i-1],[b,vb]=tab[i];const t=(x-a)/(b-a);return va+(vb-va)*t;}return tab[tab.length-1][1];};
 const suave=(pts,fechar=true)=>{const n=pts.length;let d=`M${f(pts[0][0])},${f(pts[0][1])}`;const lim=fechar?n:n-1;for(let i=0;i<lim;i++){const p0=pts[fechar?(i-1+n)%n:Math.max(0,i-1)],p1=pts[i],p2=pts[(i+1)%n],p3=pts[fechar?(i+2)%n:Math.min(n-1,i+2)];d+=` C${f(p1[0]+(p2[0]-p0[0])/6)},${f(p1[1]+(p2[1]-p0[1])/6)} ${f(p2[0]-(p3[0]-p1[0])/6)},${f(p2[1]-(p3[1]-p1[1])/6)} ${f(p2[0])},${f(p2[1])}`;}return d+(fechar?'Z':'');};
 // tabela de larguras (meia largura, em cabeças) por fase: [pescoço, ombro, deltoide, axila, peito, cintura, quadril, coxa, meio da coxa, joelho, panturrilha, tornozelo]
-const LARG={bebe:[.3,.72,.78,.66,.7,.74,.72,.66,.58,.46,.46,.3],crianca:[.25,.7,.76,.62,.64,.6,.66,.64,.56,.43,.45,.28],
- M:[.29,.95,1.08,.72,.74,.6,.74,.74,.64,.5,.55,.33],F:[.2,.78,.8,.6,.66,.52,.84,.83,.7,.43,.47,.25]};
-const TIPO={magro:[1,.92,.9,.9,.88,.84,.88,.85,.82,.9,.85,.95],medio:[1,1,1,1,1,1,1,1,1,1,1,1],
- gordo:[1.22,1.05,1.08,1.14,1.24,1.6,1.24,1.24,1.2,1.14,1.15,1.1],musculoso:[1.18,1.12,1.16,1.1,1.16,.98,.97,1.1,1.1,1.0,1.12,1.0]};
-// na mulher a gordura e o músculo se espalham de outro jeito: cintura cheia sem quadril em asa, ombro só um pouco mais largo
-const TIPO_F={gordo:[1.2,1.17,1.24,1.2,1.26,1.55,1.2,1.24,1.26,1.2,1.2,1.12],musculoso:[1.06,1.1,1.15,1.08,1.04,1.08,.97,.96,1.04,1.0,1.08,1.0]};
+const LARG={
+ bebe:[.31,.63,.69,.65,.73,.77,.75,.70,.61,.48,.49,.34],
+ crianca:[.26,.69,.77,.64,.67,.64,.68,.65,.55,.42,.43,.29],
+ M:[.29,.93,1.03,.75,.79,.69,.76,.73,.64,.48,.52,.32],
+ F:[.24,.81,.87,.65,.73,.60,.86,.82,.69,.45,.49,.28]
+};
+const TIPO={
+ magro:[.90,.94,.90,.90,.88,.85,.90,.87,.84,.92,.84,.94],
+ medio:[1,1,1,1,1,1,1,1,1,1,1,1],
+ gordo:[1.15,1.08,1.13,1.18,1.24,1.42,1.28,1.27,1.20,1.12,1.14,1.10],
+ musculoso:[1.12,1.17,1.23,1.15,1.20,1.01,1.02,1.14,1.14,1.02,1.16,1.04]
+};
+const TIPO_F={
+ gordo:[1.15,1.10,1.15,1.18,1.23,1.45,1.25,1.23,1.22,1.16,1.17,1.10],
+ musculoso:[1.10,1.18,1.20,1.15,1.14,1.04,1.02,1.12,1.13,1.04,1.13,1.02]
+};
 const PELES=['#FBE3D3','#F3CBB0','#E8B48F','#D69B72','#C1845C','#A26A45','#85532F','#6A3F22','#4E2C17'];
 window.PELES=PELES;
 const estrela=(x,y,r)=>{let d='';for(let i=0;i<10;i++){const a=-Math.PI/2+i*Math.PI/5,rr=i%2?r*.45:r;d+=(i?'L':'M')+f(x+Math.cos(a)*rr)+','+f(y+Math.sin(a)*rr);}return d+'Z';};
@@ -97,7 +107,7 @@ window.corpoSVG=function(c){
  const CAB=lobo?null:c.cabelo===undefined?(bebe?'curto':F?(crianca?'rabo':'longo'):'curto'):c.cabelo;
  // cabeças de altura e tamanho da cabeça em px
  const linha=kid||F?mix(esc(pele,.5),pele,.3):esc(pele,.5), sombra=esc(pele,.28), luz=cla(pele,.18);
- const N=lerpTab([[0,4],[3,4.6],[6,5.4],[10,6.1],[14,6.8],[18,7.4],[30,7.5],[65,7.4],[90,7.1]],a);
+ const N=lerpTab([[0,3.4],[2,3.9],[5,4.65],[10,5.65],[14,6.45],[19,7.05],[35,7.12],[65,6.98],[90,6.72]],a);
  const hp=lerpTab([[0,40],[3,42],[6,43],[10,43.5],[14,44],[18,44],[90,44]],a);
  const chao=392, cx=120, topo=chao-N*hp, ls=(N-1)/6.5;
  const Y=u=>u<=1?topo+u*hp:topo+hp+(u-1)*ls*hp;
@@ -106,8 +116,10 @@ window.corpoSVG=function(c){
  let Lw=base;
  if(a>=10&&a<18){ const t=(a-10)/8; Lw=LARG.crianca.map((v,i)=>v+(LARG[F?'F':'M'][i]-v)*t); }
  if(a<3) Lw=LARG.bebe.map((v,i)=>v+(LARG.crianca[i]-v)*Math.max(0,(a-1)/2));
- const tm=(F&&a>=12&&TIPO_F[tipo])||TIPO[tipo]||TIPO.medio, forca=a<12?.4:1;
- Lw=Lw.map((v,i)=>v*(1+(tm[i]-1)*forca));
+ const tm=(F&&a>=12&&TIPO_F[tipo])||TIPO[tipo]||TIPO.medio, forca=.34+.66*rg(5,18);
+ // Variação individual estável entre pessoas do mesmo biotipo.
+ const variacao=c.estrutura||0;
+ Lw=Lw.map((v,i)=>v*(1+(tm[i]-1)*forca)*(1+variacao*(i>=1&&i<=4?1:i===6||i===7?-.65:0)));
  if(velho){ Lw=Lw.slice(); Lw[4]*=.97; Lw[5]*=F?1.1:1.12; }
  if(lobo) Lw=Lw.map((v,i)=>v*(i===0?1.6:i<5?1.12:1.06));
  const [wPes,wOmb,wDel,wAx,wPei,wCin,wQua,wCox,wMco,wJoe,wPan,wTor]=Lw.map(v=>v*hp);
@@ -293,7 +305,9 @@ if(tipo==='musculoso'&&a>=14&&!F) for(const s of [-1,1]) ana(`M${f(X(s*wMco*.55)
   const faixa=(y1,y2,cor,lx=200)=>`<rect x="${f(cx-lx)}" y="${f(y1)}" width="${f(2*lx)}" height="${f(y2-y1)}" fill="${cor}"/>`;
   const larg=y=>y<=Y(2.02)?wAx:y<=Y(2.35)?wAx+(wPei-wAx)*(y-Y(2.02))/(Y(2.35)-Y(2.02)):y<=Y(2.98)?wPei+(wCin-wPei)*(y-Y(2.35))/(Y(2.98)-Y(2.35)):wCin+(wQua-wCin)*Math.min(1,(y-Y(2.98))/(Y(3.5)-Y(2.98)));
   const tronco=(y1,y2,cor)=>{ const ys=[y1,Y(2.02),Y(2.35),Y(2.98),Y(3.5),y2].filter(y=>y>=y1&&y<=y2).sort((p,q)=>p-q); const dd=ys.map(y=>[X(Math.max(larg(y),y>Y(3.5)?wCox:0)+3),y]); return `<path d="M${f(X(-larg(y1)-3))},${f(y1)} H${f(X(larg(y1)+3))} ${dd.map(p=>'L'+f(p[0])+','+f(p[1])).join(' ')} ${dd.slice().reverse().map(p=>'L'+f(2*cx-p[0])+','+f(p[1])).join(' ')} Z" fill="${cor}"/>`; };
-  const pernas=(y2,cor,y1=Y(3.3))=>`<rect x="${f(X(-wCox-8))}" y="${f(y1)}" width="${f(2*wCox+16)}" height="${f(y2-y1)}" fill="${cor}"/>`;
+  // A máscara da silhueta recorta o tecido pelo quadril, abdômen e coxas.
+  const tecido=Math.max(wCox,wQua,wCin*1.12,wMco,wPan)+8;
+  const pernas=(y2,cor,y1=Y(3.3))=>`<rect x="${f(X(-tecido))}" y="${f(y1)}" width="${f(2*tecido)}" height="${f(y2-y1)}" fill="${cor}"/>`;
   const linha=(y,cor,w)=>`<path d="M${f(cx-(w||wQua+6))},${f(y)} H${f(cx+(w||wQua+6))}" stroke="${esc(cor,.3)}" stroke-width="1.4"/>`;
   // roupa de baixo quando não há roupa por cima
   const under=RP.intima!==false, temBaixo=baixo||camadas.some(p=>p.comp==='macacao');
@@ -312,7 +326,7 @@ if(tipo==='musculoso'&&a>=14&&!F) for(const s of [-1,1]) ana(`M${f(X(s*wMco*.55)
    const fim=Y({short:4.6,shortinho:4.22,bermuda:5.25,capri:6.0,cargo:5.25}[tb]||7.0);
    R.push(pernas(fim,fill,Y(3.0)),linha(Y(3.08),cor));
    if(baixo.jeans||tb==='jeans') R.push(`<path d="M${f(X(-wCox*.6))},${f(Y(3.5))} q${f(.1*hp)},${f(.25*hp)} ${f(.28*hp)},${f(.2*hp)} M${f(X(wCox*.6))},${f(Y(3.5))} q${f(-.1*hp)},${f(.25*hp)} ${f(-.28*hp)},${f(.2*hp)}" stroke="${cla(cor,.4)}" stroke-width="1.1" fill="none" stroke-dasharray="2 1.5"/>`);
-   if(tb!=='legging') for(const s of [-1,1]) if(fim>Y(5.5)) R.push(`<path d="M${f(X(s*wMco*.5))},${f(Y(3.7))} L${f(X(s*wJoe*.55))},${f(Y(6.9))}" stroke="${esc(cor,.18)}" stroke-width="1" opacity=".6"/>`);
+   if(tb!=='legging') for(const s of [-1,1]) if(fim>Y(5.5)) R.push(`<path d="M${f(X(s*wMco*.5))},${f(Y(3.7))} L${f(X(s*wJoe*.55))},${f(Math.min(fim-1,Y(6.9)))}" stroke="${esc(cor,.18)}" stroke-width="1" opacity=".6"/>`);
    if(tb==='jogger') R.push(faixa(Y(6.8),Y(7.0),esc(cor,.15)));
    if(tb==='cargo') for(const s of [-1,1]) R.push(`<rect x="${f(X(s>0?wMco*.45:-wMco*.45-.24*hp))}" y="${f(Y(4.3))}" width="${f(.24*hp)}" height="${f(.3*hp)}" fill="${esc(cor,.08)}" stroke="${esc(cor,.35)}" stroke-width="1" rx="1"/>`);
    if(fim<Y(5.4)&&tb!=='legging'&&!baixo.rasgado) R.push(linha(fim-1,cor,200));
@@ -352,6 +366,10 @@ if(tipo==='musculoso'&&a>=14&&!F) for(const s of [-1,1]) ana(`M${f(X(s*wMco*.55)
   if(!['macacao','joelho','tornozelo'].includes(p.comp)) R.push(`<path d="M${f(X(-wQua-8))},${f(fim)} H${f(X(wQua+8))}" stroke="${esc(cor,.3)}" stroke-width="1.4"/>`);
   if(p.barra) R.push(faixa(fim-.16*hp,fim,esc(cor,.12)));
   // detalhes
+  if(!p.aberto && !p.refletivo && fim>Y(2.6)){
+   const dobra=wCin*.65, altura=fim-Math.min(.28*hp,(fim-Y(2.45))*.45);
+   R.push(`<path d="M${f(cx-dobra)} ${f(altura)}q${f(dobra*.12)} 4 ${f(dobra*.38)} 6 M${f(cx+dobra*.92)} ${f(altura+3)}l${f(-dobra*.23)} 4" fill="none" stroke="${esc(cor,.33)}" stroke-width="1.2" opacity=".42"/>`);
+  }
   const bx=p.aberto?X(.16*hp):cx;
   if(p.botoes){ const y0=Y(p.gola==='colarinho'?1.55:1.7), y1=Math.min(fim,Y(3.3))-4, n=p.botoes; for(let k=0;k<n;k++) R.push(`<circle cx="${f(bx)}" cy="${f(n===1?Y(2.75):y0+(y1-y0)*k/Math.max(1,n-1))}" r="1.3" fill="${esc(cor,.4)}"/>`);
    if(!p.aberto&&n>2) R.push(`<path d="M${cx},${f(Y(1.42))} V${f(fim)}" stroke="${esc(cor,.2)}" stroke-width="1"/>`); }

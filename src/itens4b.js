@@ -224,3 +224,11 @@ Cortador de grama:1500:grama:#5BAA62:#FFD23F;Roçadeira:900:grama:#FF8C42:#2E2A3
   const slug=t=>t.toLowerCase().normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/[^a-z0-9]+/g,'_').replace(/^_|_$/g,'');
   for(const [cat,txt] of Object.entries(ITENS4_TXT)) txt.split(/;\s*/).forEach(l=>{ const [t,v,f,c,k]=l.trim().split(':'); if(!t||!I4F[f]) return; let id=pref[cat]+'_'+slug(t); while(ids.has(id)) id+='2'; ids.add(id);
     ITENS4.push({id,t,cat,v:+v,h:+v>=50000?5:+v>=10000?4:+v>=3000?3:+v>=500?2:1,dur:I4F_DUR[f]||5,tal:cat==='Música'?'musical':undefined,sm:/livro|enciclop|ciências/i.test(t)?2:0,d:()=>i4(I4F[f](c,k||'#2A2238'))}); }); })();
+
+// Miniaturas da coleção ilustrada. O SVG herda o tamanho usado na loja e nos bens.
+ITENS4.push({id:'mv_jiboia',t:'Jiboia em vaso',cat:'Casa',v:65,h:1,dur:8});
+const I4_ILUSTRADOS=['el_celular','el_console','mu_violao','el_camera_antiga','es_bola_de_basquete','in_ursinho','fe_furadeira','mv_jiboia'];
+I4_ILUSTRADOS.forEach((id,n)=>{
+  const item=item4(id);
+  item.d=()=>`<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true" class="item4 objeto-ilustrado" style="--col:${n%4};--fila:${Math.floor(n/4)}"><title>${item.t}</title></svg>`;
+});

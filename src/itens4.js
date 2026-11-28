@@ -7,9 +7,9 @@ const i4Hex=c=>{ c=String(c); return /^#[0-9a-f]{3}$/i.test(c)?'#'+c.slice(1).sp
 function i4(b,s=''){ const id='i4g'+(++I4_UID), gs={}; let n=0;
   const corpo=b.replace(/fill="(#[0-9A-Fa-f]{3,6})"/g,(m0,c)=>{ c=i4Hex(c); if(!gs[c]) gs[c]=id+'_'+(n++); return `fill="url(#${gs[c]})" stroke="${bxD(c,.55)}"`; })
     .replace(/stroke="(#[0-9A-Fa-f]{3,6})" stroke-width="(\d+)"/g,(m0,c,w)=>`stroke="${i4Hex(c)}" stroke-width="${w}"`);
-  const defs=Object.entries(gs).map(([c,g])=>`<linearGradient id="${g}" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${bxL(c,.32)}"/><stop offset=".55" stop-color="${c}"/><stop offset="1" stop-color="${bxD(c,.22)}"/></linearGradient>`).join('');
-  return `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true" class="item4"><defs>${defs}<radialGradient id="${id}_sh" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".28"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient><radialGradient id="${id}_gl" cx=".3" cy=".22" r=".55"><stop offset="0" stop-color="#fff" stop-opacity=".55"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient></defs>`+
-    `<ellipse cx="32" cy="57.5" rx="24" ry="4" fill="url(#${id}_sh)"/><g stroke="#3A2E4A" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round">${corpo}</g>${s}<rect x="4" y="4" width="56" height="50" rx="14" fill="url(#${id}_gl)" pointer-events="none" style="mix-blend-mode:soft-light"/></svg>`; }
+  const defs=Object.entries(gs).map(([c,g])=>`<linearGradient id="${g}" x2=".46" y2="1"><stop stop-color="${bxL(c,.20)}"/><stop offset=".58" stop-color="${c}"/><stop offset=".59" stop-color="${bxD(c,.12)}"/><stop offset="1" stop-color="${bxD(c,.20)}"/></linearGradient>`).join('');
+  return `<svg viewBox="0 0 64 64" width="44" height="44" aria-hidden="true" class="item4"><defs>${defs}</defs><rect x="1" y="1" width="62" height="62" rx="13" fill="#f5ecda"/><ellipse cx="32" cy="54" rx="22" ry="3" fill="#decfb5"/><g transform="translate(3 3) scale(.9)" stroke="#294640" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">${corpo}${s}</g></svg>`;
+}
 const I4R=(x,y,w,h,c,r=3)=>`<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="${r}" fill="${c}"/>`;
 const I4C=(x,y,r,c)=>`<circle cx="${x}" cy="${y}" r="${r}" fill="${c}"/>`;
 const I4P=(d,c='none')=>`<path d="${d}" fill="${c}"/>`;
@@ -70,9 +70,27 @@ const item4=id=>ITENS4.find(x=>x.id===id);
 // preço no país onde moro: eletrônicos, luxo e instrumentos seguem o custo de importados; o resto segue o custo de vida local
 function i4Preco(x){ let k=1; try{ const pais=S.me.country, imp=['Eletrônicos','Luxo','Música'].includes(x.cat); k=imp?.5+.5*mercadoIndice(pais,'veiculos'):mercadoCusto(); }catch(e){} return Math.max(10,Math.round(x.v*Math.max(.4,Math.min(2.5,k||1))/10)*10); }
 // loja: os itens desenhados entram por categoria, antes do catálogo antigo
-V.shop=(o=>function(){ const r=o.apply(this,arguments); try{ const it=[];
-  for(const [c,n] of Object.entries(ITENS4_CAT)){ it.push({sec:n}); ITENS4.filter(x=>x.cat===c).forEach(x=>{ const pv=i4Preco(x); it.push({ic:x.d(),l:x.t,s:`dura uns ${x.dur} anos`,r:fmt(pv),on:()=>minorPay(pv,()=>{ const s=buy('item',{n:x.t,v:pv,h:x.h,tal:x.tal,ic:x.d()},false); const a=S.me.assets.at(-1); if(a&&a.n===x.t) a.i4=x.id; if(x.sm) st('smarts',x.sm); return s; },'Compra')}); }); }
-  r.items=it.concat(r.items); }catch(e){} return r; })(V.shop);
+function i4Oferta(x){
+  const preco=i4Preco(x);
+  return {ic:x.d(),l:x.t,s:`Vida útil estimada em ${x.dur} anos`,r:fmt(preco),on:()=>minorPay(preco,()=>{
+    const bens=S.me.assets, quantidade=bens.length;
+    const texto=buy('item',{n:x.t,v:preco,h:x.h,tal:x.tal},false);
+    if(bens.length>quantidade){
+      bens.at(-1).i4=x.id;
+      if(x.sm) st('smarts',x.sm);
+    }
+    return texto;
+  },'Compra')};
+}
+V.shop=(anterior=>function(){
+  const tela=anterior.apply(this,arguments);
+  const categorias=Object.entries(ITENS4_CAT).map(([cat,nome])=>{
+    const itens=ITENS4.filter(x=>x.cat===cat);
+    return {l:nome,ic:itens[0].d(),r:String(itens.length),on:()=>UI.push(()=>({title:nome,items:itens.map(i4Oferta)}))};
+  });
+  tela.items=[{sec:'Catálogo'},...categorias,...tela.items];
+  return tela;
+})(V.shop);
 function itens4SelfTest(){ const f=[], ids=new Set();
   ITENS4.forEach(x=>{ if(ids.has(x.id)) f.push('id repetido '+x.id); ids.add(x.id); const s=x.d(); if(!/^<svg/.test(s)||s.length<150) f.push('desenho '+x.id); if(!ITENS4_CAT[x.cat]) f.push('categoria '+x.id); });
   if(ITENS4.length<400) f.push('poucos itens '+ITENS4.length); if(f.length) throw Error('Itens 3.5 · '+f.slice(0,5).join(' | ')); return {ok:true}; }

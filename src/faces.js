@@ -292,8 +292,8 @@ function faceGallery(big,from=0){ const sz=big?230:110, cols=big?2:4;
 function restyle(k,val,cost,label){
   const m=S.me,L=ensureLook(m);
   if(cost&&!canPay(cost)) return `Não tenho ${fmt(cost)} para isso.`;
-  if(L[k]===val) return 'Já estou assim.';
-  m.money-=cost||0; L[k]=val; cnt('restyle');
+  if(acLegadoAtual(m,k,val)) return 'Já estou assim.';
+  m.money-=cost||0; Object.assign(L,acLegado(k,val,L)); cnt('restyle');
   st('happy',R.int(1,4));
   if(k==='hair'||k==='dye'||k==='makeup') st('looks',R.int(-2,4));
   if(k==='hat'&&val==='coroa'&&!m.royal) m.fame=clamp(m.fame+1);

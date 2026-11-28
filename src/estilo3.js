@@ -5,7 +5,7 @@ const V3_PRECO_ESTILO={Executivo:900,Festa:700,Social:500,Inverno:450,Gótico:35
 const V3_PRECO_ACESS={'chapéu':120,cabelo:40,'óculos':250,orelha:150,'pescoço':180,rosto:120,'mão':200,bolsa:300,objeto:80,costas:150};
 const V3_CORES_CAB=[['Preto','#1A1110'],['Castanho-escuro','#3B2416'],['Castanho','#6E4428'],['Castanho-claro','#A0703F'],['Loiro escuro','#B8893F'],['Loiro','#EAC66B'],['Platinado','#EDE6D3'],['Ruivo','#C2582B'],['Acobreado','#A4441F'],['Vinho','#6A0D2B'],['Vermelho','#D23B34'],['Rosa','#EE7AB1'],['Rosa-chiclete','#FF4FA3'],['Lilás','#B79CED'],['Roxo','#8E58D6'],['Azul','#3E74DC'],['Azul-petróleo','#1F6F78'],['Verde','#3CB36E'],['Verde-limão','#A7D129'],['Laranja','#F28C28'],['Branco','#F2F2F2'],['Cinza-prata','#B8BCC2']];
 const v3Look=()=>ensureLook(S.me);
-const v3Preview=(over,tam=48,busto)=>busto?`<img class="face face3 bustinho" src="${v3Img(v3Ficha(S.me,over,{recorte:'busto'}),'#E8EAF2')}" width="${tam}" height="${Math.round(tam*1.11)}" alt="">`:faceSVG(S.me,tam,over);
+const v3Preview=(over,tam=48,corpo)=>corpo?`<img class="face face3 bustinho" src="${v3Img(v3Ficha(S.me,over),'#E8EAF2')}" width="${tam}" height="${Math.round(tam*1.11)}" alt="">`:faceSVG(S.me,tam,over);
 function v3Comprar(cost,fn,titulo){ minorPay(cost,()=>{ const m=S.me; if(cost&&!canPay(cost)) return `Não tenho ${fmt(cost)} para isso.`; m.money-=cost||0; cnt('restyle'); st('happy',R.int(1,4)); return fn(); },titulo||'Visual'); }
 V.style=()=>{
   const m=S.me, L=ensureLook(m), it=[];
@@ -54,12 +54,23 @@ V.roupas3outro=()=>{ const sx=S.me.gender==='F'?'M':'F'; return {title:sx==='F'?
 function v3RoupaRow(r){ const L=v3Look(), p=V3_PRECO_ESTILO[r.estilo]||250, eu=L.roupa3===r.id;
   return {face:v3Preview({roupa3:r.id,semUni:true},48,true),l:r.nome,s:r.estilo,r:eu?'Vestindo':fmt(p),tone:eu?'good':'',on:()=>v3Comprar(eu?0:p,()=>{ if(eu) return 'Já estou com essa roupa.'; L.roupa3=r.id; L.semUni=true; return `Comprei roupa nova: ${r.nome.toLowerCase()}.`; },'Guarda-roupa')}; }
 V.acess3=()=>{ const L=v3Look(), cats=[...new Set(ACESSORIOS.map(a=>a.cat))], it=[];
-  const tenho=(L.acess3||[]); if(tenho.length) it.push({sec:`Usando agora · ${tenho.length}`},...tenho.map(id=>ACESSORIOS.find(a=>a.id===id)).filter(Boolean).map(v3AcessRow));
+  const tenho=acEmUso(S.me).map(a=>a.id); if(tenho.length) it.push({sec:`Usando agora · ${tenho.length}`},...tenho.map(id=>ACESSORIOS.find(a=>a.id===id)).filter(Boolean).map(v3AcessRow));
   for(const c of cats){ const l=ACESSORIOS.filter(a=>a.cat===c); it.push({sec:`${c[0].toUpperCase()+c.slice(1)} · ${l.length}`}); it.push(...l.map(v3AcessRow)); }
   return {title:'Acessórios',items:it}; };
-function v3AcessRow(a){ const L=v3Look(), on=(L.acess3||[]).includes(a.id), p=V3_PRECO_ACESS[a.cat]||100, corpo=['mão','bolsa','objeto','costas'].includes(a.cat);
-  if(a.item.k==='coroa'&&!(S.me.royal&&!S.me.royal.abd)) return {face:v3Preview({acc:a.id},48,corpo),l:a.nome,s:'Só para a realeza',dis:true,why:'A coroa é só para quem é da realeza.'};
-  return {face:v3Preview({acc:a.id},48,corpo),l:a.nome,r:on?'Tirar':fmt(p),tone:on?'good':'',on:()=>{ if(on) return act(()=>{ L.acess3=L.acess3.filter(x=>x!==a.id); return `Tirei: ${a.nome.toLowerCase()}.`; },'Acessórios');
-    v3Comprar(p,()=>{ const l=L.acess3||(L.acess3=[]); const mesmo=ACESSORIOS.filter(x=>x.cat===a.cat&&['chapéu','óculos','orelha'].includes(a.cat)).map(x=>x.id); L.acess3=l.filter(x=>!mesmo.includes(x)); if(L.acess3.length>=8) L.acess3.shift(); L.acess3.push(a.id); if(a.cat==='óculos') L.glasses='none'; if(a.cat==='chapéu') L.hat='none'; return `Comprei: ${a.nome.toLowerCase()}.`; },'Acessórios'); }}; }
-V.corpo3=()=>{ const L=v3Look(), t=v3Tipo(S.me), N={magro:'Magro',medio:'Médio',gordo:'Gordo',musculoso:'Musculoso'}, D={magro:'Mais leve, com dieta e corrida',medio:'Equilíbrio',gordo:'Comer bem e sem pressa',musculoso:'Muita academia'};
-  return {title:'Tipo de corpo',items:[{html:`<div class="card"><p style="color:var(--muted);font-size:13px">Mudar o corpo leva tempo de verdade: o novo físico aparece agora, mas a saúde e a aparência mudam aos poucos.</p></div>`}].concat(Object.keys(N).map(k=>({face:v3Preview({tipo:k},48,true),l:N[k],s:D[k],r:t===k?'Atual':'',tone:t===k?'good':'',dis:k==='musculoso'&&S.me.age<15,why:'Só a partir dos 15 anos.',on:()=>act(()=>{ if(t===k) return 'Já estou assim.'; L.tipo=k; if(k==='musculoso') st('health',3); if(k==='gordo') st('health',-2); if(k==='magro') st('health',1); return k==='musculoso'?'Entrei de cabeça na academia e o corpo mudou.':k==='gordo'?'Relaxei na comida e ganhei uns quilos.':k==='magro'?'Fechei a boca, corri muito e emagreci.':'Achei o meu equilíbrio.'; },'Corpo')})))}; };
+function v3AcessRow(a){ const L=v3Look(), on=acEmUso(S.me).some(it=>it.id===a.id), p=V3_PRECO_ACESS[a.cat]||100;
+  const corpo=['mão','bolsa','objeto','costas','pescoço','cintura','uniforme'].includes(a.cat);
+  const face=v3Preview({acc:a.id},48,corpo);
+  if(!on&&a.item.k==='coroa'&&!(S.me.royal&&!S.me.royal.abd))return {face,l:a.nome,s:'Só para a realeza',dis:true};
+  return {face,l:a.nome,r:on?'Tirar':fmt(p),tone:on?'good':'',on:()=>{
+    const aplicar=()=>{Object.assign(L,acEscolha(S.me,{},a,on));return (on?'Tirei ':'Coloquei ')+a.nome.toLowerCase()+'.';};
+    if(on)return act(aplicar,'Acessórios');return v3Comprar(p,aplicar,'Acessórios');
+  }};
+}
+V.corpo3=()=>{
+  const look=v3Look(), atual=v3Tipo(S.me), nomes={magro:'Magro',medio:'Médio',gordo:'Gordo',musculoso:'Musculoso'};
+  return {title:'Tipo de corpo',items:Object.entries(nomes).map(([tipo,nome])=>({
+    face:v3Preview({tipo},48,true),l:nome,r:atual===tipo?'Atual':'',tone:atual===tipo?'good':'',
+    dis:tipo==='musculoso'&&S.me.age<15,why:'Só a partir dos 15 anos.',
+    on:()=>act(()=>{look.tipo=tipo;return 'Escolhi o biotipo '+nome.toLowerCase()+'.';},'Corpo')
+  }))};
+};

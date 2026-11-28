@@ -49,14 +49,14 @@ const M4_CSS=`
 .m4-anim .m4-raios{transform-origin:50px 52px;animation:m4Raios 18s linear infinite}
 .m4-anim .m4-brilhos path{transform-box:fill-box;transform-origin:center;animation:m4Brilho 2.2s ease-in-out infinite}
 .m4-anim .m4-brilhos path:nth-child(2){animation-delay:.7s}.m4-anim .m4-brilhos path:nth-child(3){animation-delay:1.4s}
-.m4-fundo{background:linear-gradient(125deg,#0EA5A4,#4F46E5,#7C3AED,#DB2777,#0EA5A4);background-size:320% 320%;animation:m4Fundo 9s ease-in-out infinite}
+.m4-fundo{background:linear-gradient(125deg,#173f37,#246958,#315949,#1f5145,#173f37);background-size:320% 320%;animation:m4Fundo 9s ease-in-out infinite}
 .m4-part{position:absolute;bottom:-20px;border-radius:50%;background:rgba(255,255,255,.75);box-shadow:0 0 10px rgba(255,255,255,.8);pointer-events:none;animation:m4Sobe linear infinite}
 .m4-ondas{position:absolute;left:0;right:0;bottom:0;height:90px;overflow:hidden;pointer-events:none;opacity:.35}
 .m4-ondas svg{position:absolute;bottom:0;width:200%;height:90px;animation:m4Onda 9s linear infinite}
 .m4-ondas svg+svg{animation-duration:14s;opacity:.6;bottom:-8px}
 @media (prefers-reduced-motion:reduce){.m4-anim *,.m4-fundo,.m4-part,.m4-ondas svg{animation:none!important}}
 #splash.m4{background:none}
-#splash.m4.m4-fundo,#nlUpd.m4-fundo{background:linear-gradient(125deg,#0EA5A4,#4F46E5,#7C3AED,#DB2777,#0EA5A4);background-size:320% 320%}
+#splash.m4.m4-fundo,#nlUpd.m4-fundo{background:linear-gradient(125deg,#173f37,#246958,#315949,#1f5145,#173f37);background-size:320% 320%}
 #splash.m4 .sp-in{position:relative;z-index:2;gap:10px}
 #splash.m4 #splashArt{width:190px;height:190px;animation:m4Balanca 3.4s ease-in-out infinite;transform-origin:50% 90%}
 #splash.m4 #splashArt svg{width:190px;height:190px;animation:none;filter:drop-shadow(0 10px 24px rgba(30,0,60,.35))}

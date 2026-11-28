@@ -402,7 +402,7 @@ V.style=()=>{
   if(m.genes.from) it.push({html:`<div class="card"><p style="color:var(--muted);font-size:13px">Cor natural do cabelo, olhos, pele e formato dos olhos vêm da genética e passam para os filhos. Tintura, corte e acessórios não passam.</p></div>`});
   return {title:'Visual',items:it};
 };
-const optRow=(k,o,cost,label)=>({face:faceSVG(S.me,48,{[k]:o.id}),l:o.n,r:ensureLook(S.me)[k]===o.id?'Atual':cost?fmt(cost):'Grátis',tone:ensureLook(S.me)[k]===o.id?'good':'',on:()=>minorPay(cost,()=>restyle(k,o.id,cost,label||`Novo visual: ${o.n.toLowerCase()}.`),'Visual')});
+const optRow=(k,o,cost,label)=>({face:faceSVG(S.me,48,acLegado(k,o.id,ensureLook(S.me))),l:o.n,r:acLegadoAtual(S.me,k,o.id)?'Atual':cost?fmt(cost):'Grátis',tone:acLegadoAtual(S.me,k,o.id)?'good':'',on:()=>minorPay(cost,()=>restyle(k,o.id,cost,label||`Novo visual: ${o.n.toLowerCase()}.`),'Visual')});
 V.styleOpt=(k,list,title)=>()=>({title,items:list.map(o=>optRow(k,o,k==='hat'&&o.id==='coroa'&&S.me.royal&&!S.me.royal.abd?0:(o.v||0)))});
 V.styleHair=()=>{ const order=S.me.gender==='F'?[['Femininos','F'],['Unissex','U'],['Masculinos','M']]:[['Masculinos','M'],['Unissex','U'],['Femininos','F']];
   return {title:'Corte de cabelo',items:order.flatMap(([t,gg])=>[{sec:t}].concat(HAIRS.filter(h=>h.g===gg).map(h=>optRow('hair',h,h.id==='careca'?30:120,`Cortei o cabelo: ${h.n.toLowerCase()}.`))))}; };
@@ -602,9 +602,9 @@ function startHero(){return `<div class="st-hero"><div class="st-faces">${[0,1,2
 function showStart(tela='inicio'){
  UI.close();const has=!!S?.me;$('#start').hidden=false;$('#death').hidden=true;
  if(tela!=='nova'){
-  $('#start').innerHTML=`<div class="full-in home-screen">${startHero()}<div class="home-intro"><h1>Sua próxima história começa aqui</h1><p>Comece do zero ou volte para a vida que você salvou.</p></div><div class="home-actions">
-   <button class="home-action home-primary" id="stNew"><span class="home-icon" aria-hidden="true"><span class="ambient-icon">🌱</span></span><span><b>Nova vida</b><small>Escolha seu personagem ou deixe a sorte decidir</small></span><span aria-hidden="true">›</span></button>
-   <button class="home-action" id="stCont" ${has?'':'disabled'}><span class="home-icon" aria-hidden="true"><span class="ambient-icon">▶</span></span><span><b>Continuar</b><small>${has?esc(S.me.first+' '+S.me.last)+' · '+S.me.age+' anos'+(S.me.alive?' · sua vida salva':' · ver o legado'):'Nenhuma vida salva ainda'}</small></span><span aria-hidden="true">›</span></button>
+  $('#start').innerHTML=`<div class="full-in home-screen">${startHero()}<div class="home-intro"><h1>Sua história</h1><p>${has?'Continue de onde parou ou crie outro personagem.':'Escolha onde nascer ou deixe o acaso decidir.'}</p></div><div class="home-actions">
+   <button class="home-action ${has?'':'home-primary'}" id="stNew"><span class="home-icon" aria-hidden="true"><span class="ambient-icon">🌱</span></span><span><b>Nova vida</b><small>Escolha seu personagem ou deixe a sorte decidir</small></span><span aria-hidden="true">›</span></button>
+   <button class="home-action ${has?'home-primary':''}" id="stCont" ${has?'':'disabled'}><span class="home-icon" aria-hidden="true"><span class="ambient-icon">▶</span></span><span><b>Continuar</b><small>${has?esc(S.me.first+' '+S.me.last)+' · '+S.me.age+' anos'+(S.me.alive?' · sua vida salva':' · ver o legado'):'Nenhuma vida salva ainda'}</small></span><span aria-hidden="true">›</span></button>
    <button class="home-action" id="stNews"><span class="home-icon" aria-hidden="true"><span class="ambient-icon">📰</span></span><span><b>Novidades</b><small>Atualizações e histórico de todas as versões</small></span><span aria-hidden="true">›</span></button>
   </div><p class="home-version">NewLife · ${typeof CHANGELOG!=='undefined'?'v'+esc(CHANGELOG[0].v):''}</p></div>`;
   $('#stNew').onclick=()=>showStart('nova');
