@@ -1,7 +1,7 @@
 // ===== Ações do jogador =====
-function arrest(crime,min,max){
+function arrest(crime,min,max,evid=false){
   const m=S.me; m.rec.arrests++;
-  queue('julgamento',{c:crime,min,max});
+  queue('julgamento',{c:crime,min,max,evid});
 }
 function trial(k,d){
   const m=S.me; let note='';
@@ -325,10 +325,10 @@ function murder(p){
   const m=S.me; const nm=fullName(p); m.karma=clamp(m.karma-40); cnt('crimes'); m.rec.crimes++;
   const how=R.pick(['envenenamento','um empurrão da escada','um "acidente" de carro','sufocamento','um "assalto" encenado','remédios trocados']);
   const fam=['mae','pai','conjuge','filho','irmao','avo','adot','neto','namoro','noivo'].includes(p.rel);
-  if(!R.chance(.5)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20); S.pending[S.pending.length-1].d.evid=1; return `Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`; }
+  if(!R.chance(.5)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20,true); return `Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`; }
   p.alive=false; cnt('kills'); st('happy',-15);
   const caught=Math.min(.95,.55+(m.c.kills-1)*.15+(fam?.2:0)-(m.smarts-50)/400);
-  if(R.chance(caught)){ arrest('homicídio',15,40); S.pending[S.pending.length-1].d.evid=1; return `Matei ${nm} por ${how}. ${R.pick(['A perícia achou minhas digitais.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.','Meu álibi não se sustentou.'])}`; }
+  if(R.chance(caught)){ arrest('homicídio',15,40,true); return `Matei ${nm} por ${how}. ${R.pick(['A perícia achou minhas digitais.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.','Meu álibi não se sustentou.'])}`; }
   m.c.unsolved=(m.c.unsolved||0)+1; m.c.coldCase=nm;
   if(p.money>0&&['mae','pai','avo','conjuge'].includes(p.rel)&&R.chance(.6)){ const v=Math.round(p.money*.5); m.money+=v; return `Matei ${nm} por ${how}. Por enquanto ninguém desconfiou, e herdei ${fmt(v)}. A polícia abriu um inquérito.`; }
   return `Matei ${nm} por ${how}. Por enquanto ninguém desconfiou, mas a polícia abriu um inquérito.`;

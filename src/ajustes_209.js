@@ -91,13 +91,13 @@ function murderKill(p){
   const m=S.me; m.karma=clamp(m.karma-40); cnt('crimes'); m.rec.crimes++;
   const nm=fullName(p), how=R.pick(['envenenamento','um empurrão da escada','um "acidente" de carro','sufocamento','um "assalto" encenado','remédios trocados']);
   const fam=['mae','pai','conjuge','filho','irmao','avo','adot','neto','namoro','noivo'].includes(p.rel);
-  if(!R.chance(.5)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20); S.pending[S.pending.length-1].d.evid=1; return {ok:false,t:`Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`}; }
+  if(!R.chance(.5)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20,true); return {ok:false,t:`Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`}; }
   p.alive=false; cnt('kills'); st('happy',-15); return {ok:true,nm,how,fam};
 }
 function murderResolve(p,k,q){
   const m=S.me, {nm,how,fam}=k;
   const caught=Math.min(.95,(.55+(m.c.kills-1)*.15+(fam?.2:0)-(m.smarts-50)/400)*(1-.65*q));
-  if(R.chance(caught)){ arrest('homicídio',15,40); S.pending[S.pending.length-1].d.evid=1; return `Matei ${nm} por ${how}. ${R.pick(['A perícia achou minhas digitais.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.','Meu álibi não se sustentou.'])}`; }
+  if(R.chance(caught)){ arrest('homicídio',15,40,true); return `Matei ${nm} por ${how}. ${R.pick(['A perícia achou minhas digitais.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.','Meu álibi não se sustentou.'])}`; }
   m.c.unsolved=(m.c.unsolved||0)+1; m.c.coldCase=nm; m.c.coldQ=q;
   const fim=q>=.6?'Não sobrou nenhuma pista.':'Por enquanto ninguém desconfiou, mas a polícia abriu um inquérito.';
   if(p.money>0&&['mae','pai','avo','conjuge'].includes(p.rel)&&R.chance(.6)){ const v=Math.round(p.money*.5); m.money+=v; return `Matei ${nm} por ${how}. ${fim} E herdei ${fmt(v)}.`; }

@@ -215,9 +215,9 @@ Object.assign(EVENTS,{
   pick:(k,d)=>{ const m=S.me;
     if(k==='c'){ m.c.unsolved=0; m.karma=clamp(m.karma+5); arrest('homicídio confessado',8,25); return 'Confessei tudo ao delegado.'; }
     if(k==='a'){ if(!canPay(20000)) k='n'; else { m.money-=20000; if(R.chance(.7)) return 'Meu advogado travou a investigação. Por enquanto.'; } }
-    if(k==='f'){ const c=R.pick(COUNTRIES.filter(x=>x.id!==m.country)); if(R.chance(.45)){ m.country=c.id; m.city=R.pick(c.cities); m.c.countries=(m.c.countries||1)+1; if(m.job) endJob(); return `Fugi para ${m.city}, ${c.n}, com documentos falsos.`; } m.c.unsolved=0; arrest('homicídio e tentativa de fuga',18,40); S.pending[S.pending.length-1].d.evid=1; return 'Fui pego no aeroporto.'; }
+    if(k==='f'){ const c=R.pick(COUNTRIES.filter(x=>x.id!==m.country)); if(R.chance(.45)){ m.country=c.id; m.city=R.pick(c.cities); m.c.countries=(m.c.countries||1)+1; if(m.job) endJob(); return `Fugi para ${m.city}, ${c.n}, com documentos falsos.`; } m.c.unsolved=0; arrest('homicídio e tentativa de fuga',18,40,true); return 'Fui pego no aeroporto.'; }
     if(R.chance(.35+(m.smarts-50)/200)) return 'Meu depoimento convenceu. Me liberaram.';
-    m.c.unsolved=0; arrest('homicídio',15,40); S.pending[S.pending.length-1].d.evid=1; return 'Contradições no meu depoimento me entregaram.'; }},
+    m.c.unsolved=0; arrest('homicídio',15,40,true); return 'Contradições no meu depoimento me entregaram.'; }},
  recaptura:{show:()=>({k:'Polícia',t:'Encontrad'+oa()+'!',x:'A polícia descobriu onde estou escondid'+oa()+'. Há viaturas na porta.',ch:[['Me entregar','e'],['Fugir de novo','f'],['Tentar subornar ($30.000)','s']]}),
   pick:k=>{ const m=S.me; if(k==='s'&&canPay(30000)){ m.money-=30000; if(R.chance(.5)) return 'O policial aceitou e disse que nunca me viu.'; } if(k==='f'&&R.chance(.4+m.health/400)) return 'Pulei o muro dos fundos e escapei mais uma vez.'; m.c.fugitive=0; arrest('fuga e crimes anteriores',k==='e'?2:4,k==='e'?6:12); return k==='e'?'Me entreguei sem resistir.':'Fui cercad'+oa()+' e algemad'+oa()+'.'; }},
  familia_falida:{show:()=>({k:'Família',t:'Falência em casa',x:'O dinheiro da família acabou. Meus pais estão afundados em dívidas, e parte delas são gastos meus.',ch:[['Pedir desculpas','d'],['Arrumar um bico para ajudar','b'],['Fingir que não é comigo','i']]}),

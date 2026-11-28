@@ -8,7 +8,7 @@ murderKill=function(p){
   const fam=['mae','pai','conjuge','filho','irmao','avo','adot','neto','namoro','noivo'].includes(p.rel);
   const surra=m.c.surra&&m.c.surra.id===p.id&&m.age-m.c.surra.age<=1;
   const ch=Math.min(.97,(a?(a.tipo==='fogo'?.93:.8):.5)+(surra?.2:0));
-  if(!R.chance(ch)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20); S.pending[S.pending.length-1].d.evid=1; return {ok:false,t:`Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`}; }
+  if(!R.chance(ch)){ p.bond=0; if(p.rel!=='pet') p.rel='inimigo'; arrest('tentativa de homicídio',6,20,true); return {ok:false,t:`Tentei matar ${nm}, mas ${p.gender==='F'?'ela':'ele'} sobreviveu e chamou a polícia.`}; }
   if(surra) m.c.surra=null;
   p.alive=false; cnt('kills'); st('happy',-15); return {ok:true,nm,how,fam,a};
 };
@@ -17,7 +17,7 @@ murderResolve=(o=>function(p,k,q){ const a=k&&k.a; if(!a) return o.apply(this,ar
   const m=S.me, {nm,how,fam}=k, a4=ARMAS4.find(x=>x.n===a.n), sup=!!(a4&&a4.o.sup)||/silenc/i.test(a.n);
   const ext=a.tipo==='fogo'?(sup?.05:.25):.05;
   const caught=Math.min(.97,(.55+ext+(m.c.kills-1)*.15+(fam?.2:0)-(m.smarts-50)/400)*(1-.65*q));
-  if(R.chance(caught)){ arrest('homicídio',15,40); S.pending[S.pending.length-1].d.evid=1; return `Matei ${nm} com ${how}. ${a.tipo==='fogo'&&!sup?R.pick(['Os vizinhos ouviram o disparo e chamaram a polícia.','A perícia achou a cápsula da bala.','O barulho do tiro acordou a rua inteira.']):R.pick(['A perícia achou minhas digitais na arma.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.'])}`; }
+  if(R.chance(caught)){ arrest('homicídio',15,40,true); return `Matei ${nm} com ${how}. ${a.tipo==='fogo'&&!sup?R.pick(['Os vizinhos ouviram o disparo e chamaram a polícia.','A perícia achou a cápsula da bala.','O barulho do tiro acordou a rua inteira.']):R.pick(['A perícia achou minhas digitais na arma.','Uma câmera de segurança gravou tudo.','Um vizinho me viu saindo de lá.'])}`; }
   m.c.unsolved=(m.c.unsolved||0)+1; m.c.coldCase=nm; m.c.coldQ=q;
   return `Matei ${nm} com ${how}. ${q>=.6?'Não sobrou nenhuma pista.':'Por enquanto ninguém desconfiou, mas a polícia abriu um inquérito.'}`;
 })(murderResolve);
